@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import axios from 'axios'
 
@@ -57,54 +56,50 @@ const AttendanceDashboard = () => {
   // FETCH DASHBOARD
   // =====================================================
 
-  const fetchDashboard = useCallback(async (showRefresh = false) => {
-    try {
-      if (showRefresh) {
-        setRefreshing(true)
-      } else {
-        setLoading(true)
+  const fetchDashboard = useCallback(
+    async (showRefresh = false) => {
+      try {
+        if (showRefresh) {
+          setRefreshing(true)
+        } else {
+          setLoading(true)
+        }
+
+        setError('')
+
+        const token = localStorage.getItem('token')
+
+        const headers = {
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          Accept: 'application/json',
+        }
+
+        const [kpiResponse, attendanceResponse, activityResponse] = await Promise.all([
+          axios.get(`${API_URL}/attendance/dashboard`, { headers }),
+          axios.get(`${API_URL}/attendance/today`, { headers }),
+          axios.get(`${API_URL}/attendance/activities?limit=50`, { headers }),
+        ])
+
+        setKpis(kpiResponse.data?.data || {})
+
+        setAttendance(
+          Array.isArray(attendanceResponse.data?.data) ? attendanceResponse.data.data : [],
+        )
+
+        setActivities(Array.isArray(activityResponse.data?.data) ? activityResponse.data.data : [])
+      } catch (err) {
+        console.error('ATTENDANCE DASHBOARD ERROR:', err)
+
+        setError(
+          err.response?.data?.message || 'Unable to load attendance dashboard. Please try again.',
+        )
+      } finally {
+        setLoading(false)
+        setRefreshing(false)
       }
-
-      setError('')
-
-      const token = localStorage.getItem('token')
-
-      const headers = {
-        ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        Accept: 'application/json',
-      }
-
-      const [kpiResponse, attendanceResponse, activityResponse] = await Promise.all([
-        axios.get(`${API_URL}/attendance/dashboard`, { headers }),
-        axios.get(`${API_URL}/attendance/today`, { headers }),
-        axios.get(`${API_URL}/attendance/activities?limit=50`, { headers }),
-      ])
-
-      setKpis(kpiResponse.data?.data || {})
-
-      setAttendance(
-        Array.isArray(attendanceResponse.data?.data)
-          ? attendanceResponse.data.data
-          : [],
-      )
-
-      setActivities(
-        Array.isArray(activityResponse.data?.data)
-          ? activityResponse.data.data
-          : [],
-      )
-    } catch (err) {
-      console.error('ATTENDANCE DASHBOARD ERROR:', err)
-
-      setError(
-        err.response?.data?.message ||
-          'Unable to load attendance dashboard. Please try again.',
-      )
-    } finally {
-      setLoading(false)
-      setRefreshing(false)
-    }
-  }, [API_URL])
+    },
+    [API_URL],
+  )
 
   useEffect(() => {
     fetchDashboard()
@@ -115,13 +110,7 @@ const AttendanceDashboard = () => {
   // =====================================================
 
   const getStaffId = (item) => {
-    return (
-      item?.staffId ||
-      item?.Staff?.id ||
-      item?.staff?.id ||
-      item?.staff_id ||
-      item?.id
-    )
+    return item?.staffId || item?.Staff?.id || item?.staff?.id || item?.staff_id || item?.id
   }
 
   const getStaffName = (item) => {
@@ -136,12 +125,7 @@ const AttendanceDashboard = () => {
   }
 
   const getStaffPosition = (item) => {
-    return (
-      item?.Staff?.position ||
-      item?.staff?.position ||
-      item?.position ||
-      '--'
-    )
+    return item?.Staff?.position || item?.staff?.position || item?.position || '--'
   }
 
   // =====================================================
@@ -154,11 +138,7 @@ const AttendanceDashboard = () => {
     const records = new Map()
 
     const getRecordTimestamp = (item) => {
-      const date =
-        item?.updatedAt ||
-        item?.createdAt ||
-        item?.clockIn ||
-        item?.attendanceDate
+      const date = item?.updatedAt || item?.createdAt || item?.clockIn || item?.attendanceDate
 
       const timestamp = date ? new Date(date).getTime() : 0
 
@@ -263,13 +243,25 @@ const AttendanceDashboard = () => {
 
     switch (normalizedStatus) {
       case 'present':
-        return <CBadge color="success" className="status-badge">Present</CBadge>
+        return (
+          <CBadge color="success" className="status-badge">
+            Present
+          </CBadge>
+        )
 
       case 'late':
-        return <CBadge color="warning" className="status-badge">Late</CBadge>
+        return (
+          <CBadge color="warning" className="status-badge">
+            Late
+          </CBadge>
+        )
 
       case 'absent':
-        return <CBadge color="danger" className="status-badge">Absent</CBadge>
+        return (
+          <CBadge color="danger" className="status-badge">
+            Absent
+          </CBadge>
+        )
 
       default:
         return (
@@ -421,7 +413,6 @@ const AttendanceDashboard = () => {
 
   return (
     <div className="attendance-dashboard">
-
       <style>{`
         .attendance-dashboard {
           --luxury-dark: #171717;
@@ -852,12 +843,7 @@ const AttendanceDashboard = () => {
       ================================================= */}
 
       {error && (
-        <CAlert
-          color="danger"
-          dismissible
-          onClose={() => setError('')}
-          className="mb-4"
-        >
+        <CAlert color="danger" dismissible onClose={() => setError('')} className="mb-4">
           {error}
         </CAlert>
       )}
@@ -1010,9 +996,7 @@ const AttendanceDashboard = () => {
             <button
               key={option.value}
               type="button"
-              className={`filter-button ${
-                statusFilter === option.value ? 'active' : ''
-              }`}
+              className={`filter-button ${statusFilter === option.value ? 'active' : ''}`}
               onClick={() => setStatusFilter(option.value)}
             >
               {option.label}
@@ -1042,12 +1026,8 @@ const AttendanceDashboard = () => {
                   <CTableDataCell colSpan={9}>
                     <div className="empty-state">
                       <CIcon icon={cilPeople} size="3xl" className="mb-3" />
-                      <div className="fw-semibold">
-                        No attendance records found
-                      </div>
-                      <small>
-                        Try changing your search or attendance filter.
-                      </small>
+                      <div className="fw-semibold">No attendance records found</div>
+                      <small>Try changing your search or attendance filter.</small>
                     </div>
                   </CTableDataCell>
                 </CTableRow>
@@ -1060,9 +1040,7 @@ const AttendanceDashboard = () => {
                     <CTableRow key={`${getStaffId(item)}-${item.attendanceDate || item.id}`}>
                       <CTableDataCell>
                         <div className="d-flex align-items-center">
-                          <div className="staff-avatar">
-                            {staffName.charAt(0).toUpperCase()}
-                          </div>
+                          <div className="staff-avatar">{staffName.charAt(0).toUpperCase()}</div>
 
                           <div>
                             <div className="staff-name">{staffName}</div>
@@ -1073,43 +1051,30 @@ const AttendanceDashboard = () => {
                         </div>
                       </CTableDataCell>
 
-                      <CTableDataCell>
-                        {getStaffPosition(item)}
-                      </CTableDataCell>
+                      <CTableDataCell>{getStaffPosition(item)}</CTableDataCell>
 
                       <CTableDataCell>
-                        <span className="fw-semibold">
-                          {formatTime(item.clockIn)}
-                        </span>
+                        <span className="fw-semibold">{formatTime(item.clockIn)}</span>
                       </CTableDataCell>
 
-                      <CTableDataCell>
-                        {getStatusBadge(item.status)}
-                      </CTableDataCell>
+                      <CTableDataCell>{getStatusBadge(item.status)}</CTableDataCell>
 
                       <CTableDataCell>
-                        <CBadge
-                          color={liveStatus.color}
-                          className="status-badge"
-                        >
+                        <CBadge color={liveStatus.color} className="status-badge">
                           {liveStatus.label}
                         </CBadge>
                       </CTableDataCell>
 
-                      <CTableDataCell>
-                        {formatTime(item.clockOut)}
-                      </CTableDataCell>
+                      <CTableDataCell>{formatTime(item.clockOut)}</CTableDataCell>
 
                       <CTableDataCell>
-                        {item.workingHours !== undefined &&
-                        item.workingHours !== null
+                        {item.workingHours !== undefined && item.workingHours !== null
                           ? `${item.workingHours}h`
                           : '--'}
                       </CTableDataCell>
 
                       <CTableDataCell>
-                        {item.overtime !== undefined &&
-                        item.overtime !== null
+                        {item.overtime !== undefined && item.overtime !== null
                           ? `${item.overtime}h`
                           : '--'}
                       </CTableDataCell>
@@ -1141,23 +1106,18 @@ const AttendanceDashboard = () => {
       ================================================= */}
 
       <CRow className="g-4 mb-4">
-
         {/* LIVE STAFF STATUS */}
 
         <CCol lg={5}>
           <div className="section-card h-100">
             <div className="section-header">
               <div className="section-heading">Live Staff Status</div>
-              <div className="section-description">
-                Current staff location and attendance state
-              </div>
+              <div className="section-description">Current staff location and attendance state</div>
             </div>
 
             <CCardBody style={{ maxHeight: 430, overflowY: 'auto' }}>
               {liveStaff.length === 0 ? (
-                <div className="empty-state">
-                  No staff attendance records available.
-                </div>
+                <div className="empty-state">No staff attendance records available.</div>
               ) : (
                 liveStaff.map((item) => {
                   const staffName = getStaffName(item)
@@ -1169,22 +1129,15 @@ const AttendanceDashboard = () => {
                       className="live-row"
                     >
                       <div className="d-flex align-items-center">
-                        <div className="staff-avatar">
-                          {staffName.charAt(0).toUpperCase()}
-                        </div>
+                        <div className="staff-avatar">{staffName.charAt(0).toUpperCase()}</div>
 
                         <div>
                           <div className="staff-name">{staffName}</div>
-                          <div className="staff-secondary">
-                            {getStaffPosition(item)}
-                          </div>
+                          <div className="staff-secondary">{getStaffPosition(item)}</div>
                         </div>
                       </div>
 
-                      <CBadge
-                        color={liveStatus.color}
-                        className="status-badge"
-                      >
+                      <CBadge color={liveStatus.color} className="status-badge">
                         {liveStatus.label}
                       </CBadge>
                     </div>
@@ -1201,19 +1154,12 @@ const AttendanceDashboard = () => {
           <div className="section-card h-100">
             <div className="section-header">
               <div className="section-heading">Recent Staff Activities</div>
-              <div className="section-description">
-                Latest attendance kiosk transactions
-              </div>
+              <div className="section-description">Latest attendance kiosk transactions</div>
             </div>
 
-            <CCardBody
-              className="p-0"
-              style={{ maxHeight: 430, overflowY: 'auto' }}
-            >
+            <CCardBody className="p-0" style={{ maxHeight: 430, overflowY: 'auto' }}>
               {uniqueActivities.length === 0 ? (
-                <div className="empty-state">
-                  No activities have been recorded.
-                </div>
+                <div className="empty-state">No activities have been recorded.</div>
               ) : (
                 uniqueActivities.map((activity) => (
                   <div
@@ -1229,16 +1175,11 @@ const AttendanceDashboard = () => {
                         {String(activity.action || 'Activity').replace(/_/g, ' ')}
                       </div>
 
-                      <div className="activity-description">
-                        {activity.description || '--'}
-                      </div>
+                      <div className="activity-description">{activity.description || '--'}</div>
                     </div>
 
                     <div className="text-end ms-2">
-                      <small
-                        className="text-muted"
-                        style={{ fontSize: 10, whiteSpace: 'nowrap' }}
-                      >
+                      <small className="text-muted" style={{ fontSize: 10, whiteSpace: 'nowrap' }}>
                         {formatDateTime(activity.createdAt)}
                       </small>
                     </div>
@@ -1271,14 +1212,7 @@ const AttendanceDashboard = () => {
 // KPI CARD
 // =====================================================
 
-const KpiCard = ({
-  title,
-  value,
-  subtitle,
-  icon,
-  color,
-  background,
-}) => {
+const KpiCard = ({ title, value, subtitle, icon, color, background }) => {
   return (
     <CCard className="luxury-card">
       <CCardBody className="d-flex align-items-center p-3">
@@ -1308,22 +1242,11 @@ const KpiCard = ({
 
 const StaffDetailsModal = ({ staff, onClose }) => {
   const fullname =
-    staff?.User?.fullname ||
-    staff?.fullname ||
-    staff?.user?.fullname ||
-    'Staff Member'
+    staff?.User?.fullname || staff?.fullname || staff?.user?.fullname || 'Staff Member'
 
-  const email =
-    staff?.User?.email ||
-    staff?.email ||
-    staff?.user?.email ||
-    '--'
+  const email = staff?.User?.email || staff?.email || staff?.user?.email || '--'
 
-  const phone =
-    staff?.User?.phone ||
-    staff?.phone ||
-    staff?.user?.phone ||
-    '--'
+  const phone = staff?.User?.phone || staff?.phone || staff?.user?.phone || '--'
 
   const position = staff?.position || '--'
   const employmentType = staff?.employmentType || '--'
@@ -1389,9 +1312,7 @@ const StaffDetailsModal = ({ staff, onClose }) => {
 
         <CCardBody className="p-4">
           <div className="text-center mb-4">
-            <div className="modal-gold-avatar">
-              {fullname.charAt(0).toUpperCase()}
-            </div>
+            <div className="modal-gold-avatar">{fullname.charAt(0).toUpperCase()}</div>
 
             <h5 className="fw-bold mb-1">{fullname}</h5>
 
@@ -1416,10 +1337,7 @@ const StaffDetailsModal = ({ staff, onClose }) => {
                 key={label}
                 className="d-flex justify-content-between align-items-start gap-3 mb-3"
               >
-                <span
-                  className="text-muted"
-                  style={{ fontSize: 12 }}
-                >
+                <span className="text-muted" style={{ fontSize: 12 }}>
                   {label}
                 </span>
 

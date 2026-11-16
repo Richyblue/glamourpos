@@ -37,6 +37,7 @@ const EditService = React.lazy(() => import('./service/EditService'))
 const LoyaltyCard = React.lazy(() => import('./customers/LoyaltyCards'))
 const Commission = React.lazy(() => import('./staff/Commission'))
 const Reports = React.lazy(() => import('./pos/Report'))
+const serviceReports = React.lazy(() => import('./pos/ServiceProviderReport'))
 const Settings = React.lazy(() => import('./Settings'))
 const HardwareSettings = React.lazy(() => import('./HardwareSettings'))
 const Logout = React.lazy(() => import('./auth/logout'))
@@ -106,6 +107,12 @@ export const routes = [
     roles: ['admin', 'manager'],
   },
   { path: '/report', name: 'Report', element: Reports, roles: ['admin'] },
+  {
+    path: '/service-provider-report',
+    name: 'Service Report',
+    element: serviceReports,
+    roles: ['admin'],
+  },
   {
     path: '/commission',
     name: 'Commission',
