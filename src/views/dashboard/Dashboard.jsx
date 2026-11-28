@@ -53,6 +53,23 @@ ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, 
 const Dashboard = () => {
   const API_URL = import.meta.env.VITE_BACKEND_URL
 
+  // IMVON role-based dashboard visibility.
+  // Login stores the authenticated user in imvon_user (legacy fallback: user).
+  const currentUser = useMemo(() => {
+    try {
+      return JSON.parse(
+        localStorage.getItem('imvon_user') || localStorage.getItem('user') || '{}',
+      )
+    } catch (error) {
+      console.error('Unable to read authenticated user:', error)
+      return {}
+    }
+  }, [])
+
+  const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin'
+  // Restrict sensitive dashboard figures for every non-admin role.
+  const canViewFinancialDetails = isAdmin
+
   // =========================================================
   // DASHBOARD STATE
   // =========================================================
@@ -214,7 +231,7 @@ const Dashboard = () => {
     dashboard.totalAlerts ??
       Number(dashboard.lowStockProducts || 0) +
         Number(dashboard.outOfStockProducts || 0) +
-        (Number(dashboard.pendingCommission || 0) > 0 ? 1 : 0),
+        (canViewFinancialDetails && Number(dashboard.pendingCommission || 0) > 0 ? 1 : 0),
   )
 
   // =========================================================
@@ -350,7 +367,7 @@ const Dashboard = () => {
           <CCol md={8}>
             <div>
               <div className="d-flex align-items-center gap-2 mb-1">
-                <h3 className="fw-bold mb-0">Business Dashboard</h3>
+                <h3 className="fw-bold mb-0">{isAdmin ? 'Business Dashboard' : 'Daily Sales Dashboard'}</h3>
 
                 <CBadge color="success" className="px-2 py-1">
                   LIVE
@@ -358,7 +375,7 @@ const Dashboard = () => {
               </div>
 
               <div className="text-body-secondary">
-                Monitor sales, profitability, staff performance, inventory and business activity.
+                {isAdmin ? 'Monitor sales, profitability, staff performance, inventory and business activity.' : 'Monitor daily sales, transactions, customers and operational activity.'}
               </div>
             </div>
           </CCol>
@@ -453,7 +470,7 @@ const Dashboard = () => {
                 </CCol>
               )}
 
-              {Number(dashboard.pendingCommission || 0) > 0 && (
+              {canViewFinancialDetails && Number(dashboard.pendingCommission || 0) > 0 && (
                 <CCol md={4}>
                   <div className="p-3 rounded-3 border bg-info bg-opacity-10">
                     <div className="d-flex align-items-center">
@@ -530,6 +547,7 @@ const Dashboard = () => {
           </CCard>
         </CCol>
 
+        {canViewFinancialDetails && (
         {/* TODAY PROFIT */}
 
         <CCol xs={12} sm={6} xl={3}>
@@ -558,6 +576,8 @@ const Dashboard = () => {
             </CCardBody>
           </CCard>
         </CCol>
+
+        )}
 
         {/* TRANSACTIONS */}
 
@@ -632,12 +652,12 @@ const Dashboard = () => {
             <CCol>
               <h5 className="fw-bold mb-1">Sales Performance</h5>
 
-              <small className="text-body-secondary">Sales activity over the last 7 days</small>
+              <small className="text-body-secondary">{isAdmin ? 'Sales activity over the last 7 days' : 'Daily sales activity over the last 7 days'}</small>
             </CCol>
 
             <CCol xs="auto">
               <div className="text-end">
-                <small className="text-body-secondary d-block">7-Day Sales</small>
+                <small className="text-body-secondary d-block">{isAdmin ? '7-Day Sales' : 'Total Daily Sales (7 Days)'}</small>
 
                 <strong className="fs-5">
                   {money(
@@ -672,6 +692,8 @@ const Dashboard = () => {
         </CCardBody>
       </CCard>
 
+      {canViewFinancialDetails && (
+        <>
       {/* =====================================================
           MONTHLY PERFORMANCE
       ====================================================== */}
@@ -803,7 +825,11 @@ const Dashboard = () => {
           </CCard>
         </CCol>
       </CRow>
+        </>
+      )}
 
+      {canViewFinancialDetails && (
+        <>
       {/* =====================================================
           REVENUE & PROFITABILITY
       ====================================================== */}
@@ -904,6 +930,8 @@ const Dashboard = () => {
           </CCard>
         </CCol>
       </CRow>
+        </>
+      )}
 
       {/* =====================================================
           PAYMENT METHODS
@@ -948,7 +976,9 @@ const Dashboard = () => {
                     <strong>{paymentPercentage(item.value)}%</strong>
                   </div>
 
-                  <div className="fs-5 fw-bold mb-2">{money(item.value)}</div>
+                    {canViewFinancialDetails && (
+                    <div className="fs-5 fw-bold mb-2">{money(item.value)}</div>
+                    )}
 
                   <CProgress value={paymentPercentage(item.value)} color={item.color} />
                 </div>
@@ -1066,6 +1096,8 @@ const Dashboard = () => {
           </CCard>
         </CCol>
 
+        {canViewFinancialDetails && (
+        <> 
         {/* INVENTORY VALUE */}
 
         <CCol xs={12} sm={6} xl={3}>
@@ -1094,6 +1126,8 @@ const Dashboard = () => {
             </CCardBody>
           </CCard>
         </CCol>
+        </>
+        )}
       </CRow>
 
       {/* =====================================================
@@ -1169,6 +1203,8 @@ const Dashboard = () => {
           </CCard>
         </CCol>
 
+        {canViewFinancialDetails && (
+        <> 
         {/* TOP STAFF */}
 
         <CCol lg={6} className="mb-4">
@@ -1240,6 +1276,8 @@ const Dashboard = () => {
             </CCardBody>
           </CCard>
         </CCol>
+        </>
+        )}
       </CRow>
 
       {/* =====================================================
