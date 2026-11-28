@@ -94,12 +94,12 @@ export const routes = [
     path: '/dashboard',
     name: 'Dashboard',
     element: Dashboard,
-    roles: ['admin'],
+    roles: ['admin', 'manager'],
   },
 
   { path: '/charts', name: 'Charts', element: Charts },
   { path: '/forms/select', name: 'Select', element: Select },
-  { path: '/setting', name: 'Settings', element: Settings, roles: ['admin'] },
+  { path: '/setting', name: 'Settings', element: Settings, roles: ['admin', 'manager'] },
   {
     path: '/hardwareSetting',
     name: 'Hardware Settings',
@@ -111,13 +111,13 @@ export const routes = [
     path: '/service-provider-report',
     name: 'Service Report',
     element: serviceReports,
-    roles: ['admin'],
+    roles: ['admin', 'manager'],
   },
   {
     path: '/commission',
     name: 'Commission',
     element: Commission,
-    roles: ['admin'],
+    roles: ['admin', 'manager'],
   },
   {
     path: '/loyaltycard',
