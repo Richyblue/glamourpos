@@ -59,6 +59,28 @@ const secondaryButton = {
   cursor: 'pointer',
 }
 
+
+const parseSaleData = (value) => {
+  if (!value) return {}
+  if (typeof value === 'object') return value
+  if (typeof value === 'string') {
+    try {
+      return JSON.parse(value)
+    } catch (error) {
+      console.error('Invalid manual sale data:', error)
+      return {}
+    }
+  }
+  return {}
+}
+
+const statusColors = {
+  pending: '#e0bd70',
+  processing: '#80b8e8',
+  approved: '#70c997',
+  rejected: '#e08c80',
+}
+
 export default function ManualSalesDrawer({
   visible,
   onClose,
@@ -81,6 +103,7 @@ export default function ManualSalesDrawer({
   const [note, setNote] = useState('')
   const [status, setStatus] = useState('pending')
   const [records, setRecords] = useState([])
+  const [myRecords, setMyRecords] = useState([])
   const [loading, setLoading] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [selectedRecord, setSelectedRecord] = useState(null)
@@ -94,11 +117,11 @@ export default function ManualSalesDrawer({
   useEffect(() => {
     if (visible) {
       setMessage('')
-      if (isAdmin) loadRecords('pending')
+      if (isAdmin && tab === 'approvals') loadRecords(status)\n      if (tab === 'my-submissions') loadMySubmissions()
     }
     // Intentionally fetch only when drawer opens or selected status changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visible, status])
+  }, [visible, status, tab])
 
   const loadRecords = async (nextStatus = status) => {
     try {
@@ -110,6 +133,38 @@ export default function ManualSalesDrawer({
       setRecords(response.data?.manualSales || [])
     } catch (error) {
       setMessage(error.response?.data?.message || 'Unable to load manual sales.')
+    } finally {
+      setLoading(false)
+    }
+  }
+
+
+  // Staff progress view: retrieve each status using the existing manual-sales endpoint.
+  // The backend must scope non-admin results to the authenticated user's submittedById.
+  const loadMySubmissions = async () => {
+    try {
+      setLoading(true)
+      const statuses = ['pending', 'processing', 'approved', 'rejected']
+      const responses = await Promise.all(
+        statuses.map((nextStatus) =>
+          axios.get(`${baseUrl}/manual-sales`, {
+            params: { status: nextStatus, mine: true },
+            headers,
+          })
+        )
+      )
+      const combined = responses.flatMap((response) =>
+        response.data?.manualSales || []
+      )
+      const unique = Array.from(
+        new Map(combined.map((record) => [record.id, record])).values()
+      )
+      unique.sort(
+        (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+      )
+      setMyRecords(unique)
+    } catch (error) {
+      setMessage(error.response?.data?.message || 'Unable to load your submissions.')
     } finally {
       setLoading(false)
     }
@@ -223,10 +278,7 @@ export default function ManualSalesDrawer({
 
   if (!visible) return null
 
-  const itemsFor = (record) => record?.saleData?.items || []
-  const recordTotal = (record) =>
-    record?.saleData?.totalAmount ??
-    record?.saleData?.subtotal ??
+  const saleDataFor = (record) => parseSaleData(record?.saleData)\n  const itemsFor = (record) => Array.isArray(saleDataFor(record)?.items) ? saleDataFor(record).items : []\n  const recordTotal = (record) =>\n    saleDataFor(record)?.totalAmount ??\n    saleDataFor(record)?.subtotal ??
     itemsFor(record).reduce(
       (sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1),
       0,
@@ -330,6 +382,17 @@ export default function ManualSalesDrawer({
               }}
             >
               NEW SUBMISSION
+            </button>
+            <button
+              onClick={() => setTab('my-submissions')}
+              style={{
+                ...secondaryButton,
+                background: tab === 'my-submissions' ? '#c8aa64' : '#1a2220',
+                color: tab === 'my-submissions' ? '#101510' : '#dce5df',
+                borderColor: tab === 'my-submissions' ? '#c8aa64' : '#39433e',
+              }}
+            >
+              MY SUBMISSIONS
             </button>
           </div>
         </header>
@@ -567,6 +630,115 @@ export default function ManualSalesDrawer({
             </div>
           )}
 
+          {tab === 'my-submissions' && (
+            <div>
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', marginBottom: 15 }}>
+                <div>
+                  <div style={{ color: '#c8aa64', fontSize: 10, fontWeight: 900, letterSpacing: '.12em' }}>
+                    SUBMISSION PROGRESS
+                  </div>
+                  <div style={{ color: '#9aa79f', fontSize: 11, marginTop: 5 }}>
+                    Track your manual sales and read updates from the administrator.
+                  </div>
+                </div>
+                <button onClick={loadMySubmissions} style={secondaryButton}>REFRESH</button>
+              </div>
+
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginBottom: 14 }}>
+                {['pending', 'processing', 'approved', 'rejected'].map((itemStatus) => (
+                  <span key={itemStatus} style={{
+                    padding: '7px 10px',
+                    borderRadius: 20,
+                    border: `1px solid ${statusColors[itemStatus]}`,
+                    color: statusColors[itemStatus],
+                    fontSize: 9,
+                    fontWeight: 900,
+                    textTransform: 'uppercase',
+                  }}>
+                    {itemStatus}: {myRecords.filter((record) => record.status === itemStatus).length}
+                  </span>
+                ))}
+              </div>
+
+              {loading ? (
+                <div style={{ padding: 30, textAlign: 'center', color: '#a8b4ac' }}>Loading your submissions…</div>
+              ) : myRecords.length === 0 ? (
+                <div style={{ padding: 35, textAlign: 'center', border: '1px dashed #3b473f', borderRadius: 12, color: '#8f9c94' }}>
+                  You have no manual sale submissions yet.
+                </div>
+              ) : (
+                myRecords.map((record) => {
+                  const saleData = saleDataFor(record)
+                  const adminMessage = record.adminMessage || record.messageFromAdmin ||
+                    record.rejectionReason || record.adminNote || ''
+                  return (
+                    <section key={record.id} style={{
+                      marginBottom: 12,
+                      padding: 14,
+                      border: '1px solid #303b34',
+                      borderRadius: 11,
+                      background: '#141c18',
+                    }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
+                        <strong style={{ fontSize: 12 }}>Manual Sale #{record.id}</strong>
+                        <span style={{
+                          color: statusColors[record.status] || '#a8b4ac',
+                          fontSize: 9,
+                          fontWeight: 900,
+                          textTransform: 'uppercase',
+                        }}>{record.status}</span>
+                      </div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 8, color: '#9aa79f', fontSize: 10 }}>
+                        <span>Transaction: {record.transactionDate || '—'}</span>
+                        <strong style={{ color: '#d5b66f' }}>{money(recordTotal(record))}</strong>
+                      </div>
+                      <div style={{ marginTop: 10, borderTop: '1px solid #29332d', paddingTop: 9 }}>
+                        <div style={{ color: '#c8aa64', fontSize: 9, fontWeight: 900, letterSpacing: '.1em', marginBottom: 6 }}>
+                          SUBMITTED ITEMS ({itemsFor(record).length})
+                        </div>
+                        {itemsFor(record).length ? itemsFor(record).map((item, index) => (
+                          <div key={`${record.id}-${index}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '5px 0', color: '#dce5df', fontSize: 10 }}>
+                            <span>{item.name || item.productName || item.serviceName || `Item #${item.id}`} × {item.quantity || 1}</span>
+                            <strong>{money(Number(item.price || 0) * Number(item.quantity || 1))}</strong>
+                          </div>
+                        )) : (
+                          <div style={{ color: '#89978e', fontSize: 10 }}>No item details were returned.</div>
+                        )}
+                      </div>
+                      {adminMessage && (
+                        <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: '#241f13', border: '1px solid #66552f' }}>
+                          <div style={{ color: '#c8aa64', fontSize: 9, fontWeight: 900, marginBottom: 5 }}>MESSAGE FROM ADMIN</div>
+                          <div style={{ color: '#e8d6a7', fontSize: 11, whiteSpace: 'pre-wrap' }}>{adminMessage}</div>
+                        </div>
+                      )}
+                      {record.status === 'approved' && (
+                        <div style={{ marginTop: 9, color: '#79c99a', fontSize: 10 }}>
+                          Approved {record.approvedAt ? `on ${new Date(record.approvedAt).toLocaleString()}` : ''}.
+                          {record.SaleId ? ` POS Sale ID: ${record.SaleId}` : ''}
+                        </div>
+                      )}
+                      {record.status === 'processing' && (
+                        <div style={{ marginTop: 9, color: '#80b8e8', fontSize: 10 }}>
+                          Your submission is being processed.
+                        </div>
+                      )}
+                      {record.status === 'pending' && (
+                        <div style={{ marginTop: 9, color: '#e0bd70', fontSize: 10 }}>
+                          Awaiting administrator review.
+                        </div>
+                      )}
+                      {record.status === 'rejected' && (
+                        <div style={{ marginTop: 9, color: '#e08c80', fontSize: 10 }}>
+                          This submission was rejected. Review the administrator's message above.
+                        </div>
+                      )}
+                    </section>
+                  )
+                })
+              )}
+            </div>
+          )}
+
           {tab === 'approvals' && isAdmin && (
             <div>
               <div
@@ -687,8 +859,11 @@ export default function ManualSalesDrawer({
                     </div>
                     <div style={{ marginTop: 5, color: '#718077', fontSize: 9 }}>
                       Submitted{' '}
-                      {record.createdAt ? new Date(record.createdAt).toLocaleString() : '—'} · User
-                      #{record.submittedById}
+                      {record.createdAt ? new Date(record.createdAt).toLocaleString() : '—'} ·{' '}
+                      {record.SubmittedBy?.fullname ||
+                        record.SubmittedBy?.name ||
+                        record.submittedByName ||
+                        `User #${record.submittedById}`}
                     </div>
                   </button>
                 ))
@@ -757,7 +932,7 @@ export default function ManualSalesDrawer({
                       <span>Submitted total</span>
                       <span style={{ color: '#d5b66f' }}>{money(recordTotal(selectedRecord))}</span>
                     </div>
-                    {selectedRecord.saleData?.note && (
+                    {saleDataFor(selectedRecord)?.note && (
                       <p style={{ color: '#9aa79f', fontSize: 10, marginTop: 10 }}>
                         Note: {selectedRecord.saleData.note}
                       </p>
