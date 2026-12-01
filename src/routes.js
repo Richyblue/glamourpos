@@ -169,7 +169,7 @@ export const routes = [
     path: '/editStaff/:id',
     name: 'Edit Staff',
     element: EditStaff,
-    roles: ['admin', 'manager'],
+    roles: ['admin'],
   },
   { path: '/viewExpense', name: 'View Expense', element: viewExpense, roles: ['admin', 'manager'] },
   { path: '/expense', name: 'Expense', element: Expense, roles: ['admin', 'manager'] },
