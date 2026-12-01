@@ -117,7 +117,13 @@ export default function ManualSalesDrawer({
   useEffect(() => {
     if (visible) {
       setMessage('')
-      if (isAdmin && tab === 'approvals') loadRecords(status)\n      if (tab === 'my-submissions') loadMySubmissions()
+      if (isAdmin && tab === 'approvals') {
+        loadRecords(status);
+      }
+      
+      if (tab === 'my-submissions') {
+        loadMySubmissions();
+      }
     }
     // Intentionally fetch only when drawer opens or selected status changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
