@@ -59,7 +59,6 @@ const secondaryButton = {
   cursor: 'pointer',
 }
 
-
 const parseSaleData = (value) => {
   if (!value) return {}
   if (typeof value === 'object') return value
@@ -117,13 +116,8 @@ export default function ManualSalesDrawer({
   useEffect(() => {
     if (visible) {
       setMessage('')
-      if (isAdmin && tab === 'approvals') {
-        loadRecords(status);
-      }
-      
-      if (tab === 'my-submissions') {
-        loadMySubmissions();
-      }
+      if (isAdmin && tab === 'approvals') loadRecords(status)
+      if (tab === 'my-submissions') loadMySubmissions()
     }
     // Intentionally fetch only when drawer opens or selected status changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -144,7 +138,6 @@ export default function ManualSalesDrawer({
     }
   }
 
-
   // Staff progress view: retrieve each status using the existing manual-sales endpoint.
   // The backend must scope non-admin results to the authenticated user's submittedById.
   const loadMySubmissions = async () => {
@@ -156,18 +149,12 @@ export default function ManualSalesDrawer({
           axios.get(`${baseUrl}/manual-sales`, {
             params: { status: nextStatus, mine: true },
             headers,
-          })
-        )
+          }),
+        ),
       )
-      const combined = responses.flatMap((response) =>
-        response.data?.manualSales || []
-      )
-      const unique = Array.from(
-        new Map(combined.map((record) => [record.id, record])).values()
-      )
-      unique.sort(
-        (a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
-      )
+      const combined = responses.flatMap((response) => response.data?.manualSales || [])
+      const unique = Array.from(new Map(combined.map((record) => [record.id, record])).values())
+      unique.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
       setMyRecords(unique)
     } catch (error) {
       setMessage(error.response?.data?.message || 'Unable to load your submissions.')
@@ -284,7 +271,12 @@ export default function ManualSalesDrawer({
 
   if (!visible) return null
 
-  const saleDataFor = (record) => parseSaleData(record?.saleData)\n  const itemsFor = (record) => Array.isArray(saleDataFor(record)?.items) ? saleDataFor(record).items : []\n  const recordTotal = (record) =>\n    saleDataFor(record)?.totalAmount ??\n    saleDataFor(record)?.subtotal ??
+  const saleDataFor = (record) => parseSaleData(record?.saleData)
+  const itemsFor = (record) =>
+    Array.isArray(saleDataFor(record)?.items) ? saleDataFor(record).items : []
+  const recordTotal = (record) =>
+    saleDataFor(record)?.totalAmount ??
+    saleDataFor(record)?.subtotal ??
     itemsFor(record).reduce(
       (sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 1),
       0,
@@ -638,89 +630,199 @@ export default function ManualSalesDrawer({
 
           {tab === 'my-submissions' && (
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center', marginBottom: 15 }}>
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  gap: 10,
+                  alignItems: 'center',
+                  marginBottom: 15,
+                }}
+              >
                 <div>
-                  <div style={{ color: '#c8aa64', fontSize: 10, fontWeight: 900, letterSpacing: '.12em' }}>
+                  <div
+                    style={{
+                      color: '#c8aa64',
+                      fontSize: 10,
+                      fontWeight: 900,
+                      letterSpacing: '.12em',
+                    }}
+                  >
                     SUBMISSION PROGRESS
                   </div>
                   <div style={{ color: '#9aa79f', fontSize: 11, marginTop: 5 }}>
                     Track your manual sales and read updates from the administrator.
                   </div>
                 </div>
-                <button onClick={loadMySubmissions} style={secondaryButton}>REFRESH</button>
+                <button onClick={loadMySubmissions} style={secondaryButton}>
+                  REFRESH
+                </button>
               </div>
 
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 7, marginBottom: 14 }}>
                 {['pending', 'processing', 'approved', 'rejected'].map((itemStatus) => (
-                  <span key={itemStatus} style={{
-                    padding: '7px 10px',
-                    borderRadius: 20,
-                    border: `1px solid ${statusColors[itemStatus]}`,
-                    color: statusColors[itemStatus],
-                    fontSize: 9,
-                    fontWeight: 900,
-                    textTransform: 'uppercase',
-                  }}>
-                    {itemStatus}: {myRecords.filter((record) => record.status === itemStatus).length}
+                  <span
+                    key={itemStatus}
+                    style={{
+                      padding: '7px 10px',
+                      borderRadius: 20,
+                      border: `1px solid ${statusColors[itemStatus]}`,
+                      color: statusColors[itemStatus],
+                      fontSize: 9,
+                      fontWeight: 900,
+                      textTransform: 'uppercase',
+                    }}
+                  >
+                    {itemStatus}:{' '}
+                    {myRecords.filter((record) => record.status === itemStatus).length}
                   </span>
                 ))}
               </div>
 
               {loading ? (
-                <div style={{ padding: 30, textAlign: 'center', color: '#a8b4ac' }}>Loading your submissions…</div>
+                <div style={{ padding: 30, textAlign: 'center', color: '#a8b4ac' }}>
+                  Loading your submissions…
+                </div>
               ) : myRecords.length === 0 ? (
-                <div style={{ padding: 35, textAlign: 'center', border: '1px dashed #3b473f', borderRadius: 12, color: '#8f9c94' }}>
+                <div
+                  style={{
+                    padding: 35,
+                    textAlign: 'center',
+                    border: '1px dashed #3b473f',
+                    borderRadius: 12,
+                    color: '#8f9c94',
+                  }}
+                >
                   You have no manual sale submissions yet.
                 </div>
               ) : (
                 myRecords.map((record) => {
                   const saleData = saleDataFor(record)
-                  const adminMessage = record.adminMessage || record.messageFromAdmin ||
-                    record.rejectionReason || record.adminNote || ''
+                  const adminMessage =
+                    record.adminMessage ||
+                    record.messageFromAdmin ||
+                    record.rejectionReason ||
+                    record.adminNote ||
+                    ''
                   return (
-                    <section key={record.id} style={{
-                      marginBottom: 12,
-                      padding: 14,
-                      border: '1px solid #303b34',
-                      borderRadius: 11,
-                      background: '#141c18',
-                    }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, alignItems: 'center' }}>
+                    <section
+                      key={record.id}
+                      style={{
+                        marginBottom: 12,
+                        padding: 14,
+                        border: '1px solid #303b34',
+                        borderRadius: 11,
+                        background: '#141c18',
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          alignItems: 'center',
+                        }}
+                      >
                         <strong style={{ fontSize: 12 }}>Manual Sale #{record.id}</strong>
-                        <span style={{
-                          color: statusColors[record.status] || '#a8b4ac',
-                          fontSize: 9,
-                          fontWeight: 900,
-                          textTransform: 'uppercase',
-                        }}>{record.status}</span>
+                        <span
+                          style={{
+                            color: statusColors[record.status] || '#a8b4ac',
+                            fontSize: 9,
+                            fontWeight: 900,
+                            textTransform: 'uppercase',
+                          }}
+                        >
+                          {record.status}
+                        </span>
                       </div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 10, marginTop: 8, color: '#9aa79f', fontSize: 10 }}>
+                      <div
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          gap: 10,
+                          marginTop: 8,
+                          color: '#9aa79f',
+                          fontSize: 10,
+                        }}
+                      >
                         <span>Transaction: {record.transactionDate || '—'}</span>
                         <strong style={{ color: '#d5b66f' }}>{money(recordTotal(record))}</strong>
                       </div>
                       <div style={{ marginTop: 10, borderTop: '1px solid #29332d', paddingTop: 9 }}>
-                        <div style={{ color: '#c8aa64', fontSize: 9, fontWeight: 900, letterSpacing: '.1em', marginBottom: 6 }}>
+                        <div
+                          style={{
+                            color: '#c8aa64',
+                            fontSize: 9,
+                            fontWeight: 900,
+                            letterSpacing: '.1em',
+                            marginBottom: 6,
+                          }}
+                        >
                           SUBMITTED ITEMS ({itemsFor(record).length})
                         </div>
-                        {itemsFor(record).length ? itemsFor(record).map((item, index) => (
-                          <div key={`${record.id}-${index}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, padding: '5px 0', color: '#dce5df', fontSize: 10 }}>
-                            <span>{item.name || item.productName || item.serviceName || `Item #${item.id}`} × {item.quantity || 1}</span>
-                            <strong>{money(Number(item.price || 0) * Number(item.quantity || 1))}</strong>
+                        {itemsFor(record).length ? (
+                          itemsFor(record).map((item, index) => (
+                            <div
+                              key={`${record.id}-${index}`}
+                              style={{
+                                display: 'flex',
+                                justifyContent: 'space-between',
+                                gap: 10,
+                                padding: '5px 0',
+                                color: '#dce5df',
+                                fontSize: 10,
+                              }}
+                            >
+                              <span>
+                                {item.name ||
+                                  item.productName ||
+                                  item.serviceName ||
+                                  `Item #${item.id}`}{' '}
+                                × {item.quantity || 1}
+                              </span>
+                              <strong>
+                                {money(Number(item.price || 0) * Number(item.quantity || 1))}
+                              </strong>
+                            </div>
+                          ))
+                        ) : (
+                          <div style={{ color: '#89978e', fontSize: 10 }}>
+                            No item details were returned.
                           </div>
-                        )) : (
-                          <div style={{ color: '#89978e', fontSize: 10 }}>No item details were returned.</div>
                         )}
                       </div>
                       {adminMessage && (
-                        <div style={{ marginTop: 10, padding: 10, borderRadius: 8, background: '#241f13', border: '1px solid #66552f' }}>
-                          <div style={{ color: '#c8aa64', fontSize: 9, fontWeight: 900, marginBottom: 5 }}>MESSAGE FROM ADMIN</div>
-                          <div style={{ color: '#e8d6a7', fontSize: 11, whiteSpace: 'pre-wrap' }}>{adminMessage}</div>
+                        <div
+                          style={{
+                            marginTop: 10,
+                            padding: 10,
+                            borderRadius: 8,
+                            background: '#241f13',
+                            border: '1px solid #66552f',
+                          }}
+                        >
+                          <div
+                            style={{
+                              color: '#c8aa64',
+                              fontSize: 9,
+                              fontWeight: 900,
+                              marginBottom: 5,
+                            }}
+                          >
+                            MESSAGE FROM ADMIN
+                          </div>
+                          <div style={{ color: '#e8d6a7', fontSize: 11, whiteSpace: 'pre-wrap' }}>
+                            {adminMessage}
+                          </div>
                         </div>
                       )}
                       {record.status === 'approved' && (
                         <div style={{ marginTop: 9, color: '#79c99a', fontSize: 10 }}>
-                          Approved {record.approvedAt ? `on ${new Date(record.approvedAt).toLocaleString()}` : ''}.
-                          {record.SaleId ? ` POS Sale ID: ${record.SaleId}` : ''}
+                          Approved{' '}
+                          {record.approvedAt
+                            ? `on ${new Date(record.approvedAt).toLocaleString()}`
+                            : ''}
+                          .{record.SaleId ? ` POS Sale ID: ${record.SaleId}` : ''}
                         </div>
                       )}
                       {record.status === 'processing' && (
