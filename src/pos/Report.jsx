@@ -90,6 +90,27 @@ const Report = () => {
     return `₦${Number(value || 0).toLocaleString()}`
   }
 
+  // Transaction date is additional metadata for approved backdated sales.
+  // createdAt remains the original system-recorded timestamp for every sale.
+  const hasBackdatedTransactionDate = (sale) =>
+    Boolean(sale?.transactionDate || sale?.TransactionDate)
+
+  const formatTransactionDate = (value) => {
+    if (!value) return '-'
+
+    // DATEONLY values should be parsed locally to avoid UTC date shifting.
+    const raw = String(value)
+    const dateOnly = raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/)
+
+    if (dateOnly) {
+      const [, year, month, day] = dateOnly
+      return new Date(Number(year), Number(month) - 1, Number(day)).toLocaleDateString('en-NG')
+    }
+
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('en-NG')
+  }
+
   // =========================================================
   // STAFF NAME HELPER
   // =========================================================
@@ -966,7 +987,15 @@ const Report = () => {
 
         Status: sale.approvalStatus || '-',
 
-        Date: sale.createdAt ? new Date(sale.createdAt).toLocaleDateString() : '-',
+        'Created At': sale.createdAt ? new Date(sale.createdAt).toLocaleString('en-NG') : '-',
+
+        'Transaction Date': hasBackdatedTransactionDate(sale)
+          ? formatTransactionDate(sale.transactionDate || sale.TransactionDate)
+          : '-',
+
+        'Sale Entry Type': hasBackdatedTransactionDate(sale)
+          ? 'Backdated Sale'
+          : 'Regular POS Sale',
       })
     })
 
@@ -1411,7 +1440,8 @@ const Report = () => {
             <div>
               <h5 className="mb-1 fw-bold">Sales Transactions</h5>
               <small className="text-medium-emphasis">
-                {filteredSales.length} transaction{filteredSales.length !== 1 ? 's' : ''} · Select View for the full transaction breakdown
+                {filteredSales.length} transaction{filteredSales.length !== 1 ? 's' : ''} · Select
+                View for the full transaction breakdown
               </small>
             </div>
             <CBadge color="primary" className="px-3 py-2">
@@ -1431,7 +1461,8 @@ const Report = () => {
                 <CTableHeaderCell>Net Revenue</CTableHeaderCell>
                 <CTableHeaderCell>Staff Commission</CTableHeaderCell>
                 <CTableHeaderCell>Status</CTableHeaderCell>
-                <CTableHeaderCell>Date</CTableHeaderCell>
+                <CTableHeaderCell>Created At</CTableHeaderCell>
+                <CTableHeaderCell>Transaction Date</CTableHeaderCell>
                 <CTableHeaderCell className="text-end pe-3">Actions</CTableHeaderCell>
               </CTableRow>
             </CTableHead>
@@ -1446,26 +1477,47 @@ const Report = () => {
                   const currentCommission = getCurrentCommission(sale)
                   const paidCommission = getPaidCommission(sale)
                   const pendingCommission = getStaffShare(sale)
-                  const providers = [...new Set([
-                    ...services.map((item) => getServiceItemProvider(sale, item)),
-                    ...getCommissions(sale).map((commission) => getStaffName(commission?.Staff || commission?.staff)),
-                  ].filter((name) => name && name !== '-'))]
-                  const saleType = services.length && products.length
-                    ? 'Mixed sale'
-                    : services.length ? 'Service' : products.length ? 'Product' : 'Sale'
+                  const providers = [
+                    ...new Set(
+                      [
+                        ...services.map((item) => getServiceItemProvider(sale, item)),
+                        ...getCommissions(sale).map((commission) =>
+                          getStaffName(commission?.Staff || commission?.staff),
+                        ),
+                      ].filter((name) => name && name !== '-'),
+                    ),
+                  ]
+                  const saleType =
+                    services.length && products.length
+                      ? 'Mixed sale'
+                      : services.length
+                        ? 'Service'
+                        : products.length
+                          ? 'Product'
+                          : 'Sale'
                   const status = String(sale.approvalStatus || 'pending').toLowerCase()
 
                   return (
                     <CTableRow key={sale.id}>
                       <CTableDataCell className="ps-3">
-                        <div className="fw-semibold text-primary">{sale.invoiceNumber || sale.receiptNumber || `#${sale.id}`}</div>
+                        <div className="fw-semibold text-primary">
+                          {sale.invoiceNumber || sale.receiptNumber || `#${sale.id}`}
+                        </div>
                         <small className="text-medium-emphasis">{saleType}</small>
-                        {returnAmount > 0 && <div><CBadge color="danger" className="mt-1">Returned {money(returnAmount)}</CBadge></div>}
+                        {returnAmount > 0 && (
+                          <div>
+                            <CBadge color="danger" className="mt-1">
+                              Returned {money(returnAmount)}
+                            </CBadge>
+                          </div>
+                        )}
                       </CTableDataCell>
 
                       <CTableDataCell>
                         <div className="fw-semibold">{getCustomerName(sale)}</div>
-                        <small className="text-medium-emphasis">Cashier: {getCashierName(sale)}</small>
+                        <small className="text-medium-emphasis">
+                          Cashier: {getCashierName(sale)}
+                        </small>
                       </CTableDataCell>
 
                       <CTableDataCell>
@@ -1474,48 +1526,112 @@ const Report = () => {
                             <span className="report-staff-count">{providers.length}</span>
                             <div>
                               <div className="fw-semibold">{providers.length} staff assigned</div>
-                              <small className="text-medium-emphasis">View names & allocation</small>
+                              <small className="text-medium-emphasis">
+                                View names & allocation
+                              </small>
                             </div>
                           </div>
-                        ) : <span className="text-medium-emphasis">Not assigned</span>}
+                        ) : (
+                          <span className="text-medium-emphasis">Not assigned</span>
+                        )}
                       </CTableDataCell>
 
                       <CTableDataCell>
-                        {services.length > 0 && <CBadge color="info" className="me-1">Service</CBadge>}
+                        {services.length > 0 && (
+                          <CBadge color="info" className="me-1">
+                            Service
+                          </CBadge>
+                        )}
                         {products.length > 0 && <CBadge color="secondary">Product</CBadge>}
                         {!services.length && !products.length && '-'}
                       </CTableDataCell>
 
                       <CTableDataCell>
                         <div className="fw-bold">{money(netAmount)}</div>
-                        {returnAmount > 0 && <small className="text-danger">Less {money(returnAmount)} return</small>}
+                        {returnAmount > 0 && (
+                          <small className="text-danger">Less {money(returnAmount)} return</small>
+                        )}
                       </CTableDataCell>
 
                       <CTableDataCell>
                         <div className="fw-semibold">{money(currentCommission)}</div>
                         <small className="text-medium-emphasis">
-                          {paidCommission > 0 ? `Paid ${money(paidCommission)}` : pendingCommission > 0 ? 'Awaiting payment' : 'No commission'}
+                          {paidCommission > 0
+                            ? `Paid ${money(paidCommission)}`
+                            : pendingCommission > 0
+                              ? 'Awaiting payment'
+                              : 'No commission'}
                         </small>
                       </CTableDataCell>
 
                       <CTableDataCell>
-                        <CBadge color={status === 'approved' ? 'success' : status === 'cancelled' ? 'danger' : 'warning'}>
+                        <CBadge
+                          color={
+                            status === 'approved'
+                              ? 'success'
+                              : status === 'cancelled'
+                                ? 'danger'
+                                : 'warning'
+                          }
+                        >
                           {sale.approvalStatus || 'pending'}
                         </CBadge>
-                        {returnAmount > 0 && <div><CBadge color="danger" className="mt-1">RETURN</CBadge></div>}
+                        {returnAmount > 0 && (
+                          <div>
+                            <CBadge color="danger" className="mt-1">
+                              RETURN
+                            </CBadge>
+                          </div>
+                        )}
                       </CTableDataCell>
 
                       <CTableDataCell>
-                        <div>{sale.createdAt ? new Date(sale.createdAt).toLocaleDateString('en-NG') : '-'}</div>
-                        <small className="text-medium-emphasis">{sale.createdAt ? new Date(sale.createdAt).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit' }) : ''}</small>
+                        <div>
+                          {sale.createdAt
+                            ? new Date(sale.createdAt).toLocaleDateString('en-NG')
+                            : '-'}
+                        </div>
+                        <small className="text-medium-emphasis">
+                          {sale.createdAt
+                            ? new Date(sale.createdAt).toLocaleTimeString('en-NG', {
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : ''}
+                        </small>
+                      </CTableDataCell>
+
+                      <CTableDataCell>
+                        {hasBackdatedTransactionDate(sale) ? (
+                          <>
+                            <div className="fw-semibold">
+                              {formatTransactionDate(sale.transactionDate || sale.TransactionDate)}
+                            </div>
+                            <CBadge color="warning" className="mt-1">
+                              BACKDATED SALE
+                            </CBadge>
+                          </>
+                        ) : (
+                          <span className="text-medium-emphasis">—</span>
+                        )}
                       </CTableDataCell>
 
                       <CTableDataCell className="text-end pe-3">
                         <div className="d-inline-flex gap-2">
-                          <CButton color="primary" variant="outline" size="sm" onClick={() => handleViewSale(sale)}>
+                          <CButton
+                            color="primary"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => handleViewSale(sale)}
+                          >
                             View
                           </CButton>
-                          <CButton color="warning" size="sm" disabled={sale.status === 'refunded'} onClick={() => handleReturn(sale)}>
+                          <CButton
+                            color="warning"
+                            size="sm"
+                            disabled={sale.status === 'refunded'}
+                            onClick={() => handleReturn(sale)}
+                          >
                             {sale.status === 'refunded' ? 'Returned' : 'Return'}
                           </CButton>
                         </div>
@@ -1525,10 +1641,12 @@ const Report = () => {
                 })
               ) : (
                 <CTableRow>
-                  <CTableDataCell colSpan="9" className="text-center py-5">
+                  <CTableDataCell colSpan="10" className="text-center py-5">
                     <CIcon icon={cilSearch} size="xl" className="text-medium-emphasis mb-3" />
                     <h5>No sales found</h5>
-                    <p className="text-medium-emphasis mb-0">Try changing your search, service provider or date filters.</p>
+                    <p className="text-medium-emphasis mb-0">
+                      Try changing your search, service provider or date filters.
+                    </p>
                   </CTableDataCell>
                 </CTableRow>
               )}
@@ -1552,179 +1670,508 @@ const Report = () => {
         <CModalHeader className="report-detail-header">
           <div className="w-100 d-flex justify-content-between align-items-center flex-wrap gap-2">
             <div>
-              <div className="small text-white-50 text-uppercase fw-semibold mb-1">Transaction record</div>
+              <div className="small text-white-50 text-uppercase fw-semibold mb-1">
+                Transaction record
+              </div>
               <CModalTitle className="text-white fw-bold">
-                {selectedSale?.invoiceNumber || selectedSale?.receiptNumber || (selectedSale ? `Transaction #${selectedSale.id}` : 'Transaction details')}
+                {selectedSale?.invoiceNumber ||
+                  selectedSale?.receiptNumber ||
+                  (selectedSale ? `Transaction #${selectedSale.id}` : 'Transaction details')}
               </CModalTitle>
-              <small className="text-white-50">Complete sales, service, staff and commission breakdown</small>
+              <small className="text-white-50">
+                Complete sales, service, staff and commission breakdown
+              </small>
             </div>
             {selectedSale && (
-              <CBadge color={String(selectedSale.approvalStatus || 'pending').toLowerCase() === 'approved' ? 'success' : String(selectedSale.approvalStatus || '').toLowerCase() === 'cancelled' ? 'danger' : 'warning'} className="px-3 py-2">
-                {selectedSale.approvalStatus || 'pending'}
-              </CBadge>
+              <div className="d-flex align-items-center gap-2">
+                {hasBackdatedTransactionDate(selectedSale) && (
+                  <CBadge color="warning" className="px-3 py-2">
+                    BACKDATED SALE
+                  </CBadge>
+                )}
+                <CBadge
+                  color={
+                    String(selectedSale.approvalStatus || 'pending').toLowerCase() === 'approved'
+                      ? 'success'
+                      : String(selectedSale.approvalStatus || '').toLowerCase() === 'cancelled'
+                        ? 'danger'
+                        : 'warning'
+                  }
+                  className="px-3 py-2"
+                >
+                  {selectedSale.approvalStatus || 'pending'}
+                </CBadge>
+              </div>
             )}
           </div>
         </CModalHeader>
 
         <CModalBody className="p-3 p-lg-4">
-          {selectedSale && (() => {
-            const sale = selectedSale
-            const services = getServiceItems(sale)
-            const products = getProductItems(sale)
-            const commissions = getCommissions(sale)
-            const returns = getSaleReturns(sale)
-            const returnAmount = getSaleReturnTotal(sale)
-            const serviceRevenue = getRemainingServiceTotal(sale)
-            const productRevenue = getRemainingProductTotal(sale)
-            const grossAmount = Number(sale.totalAmount || 0)
-            const netAmount = Math.max(grossAmount - returnAmount, 0)
-            const earnedCommission = getCurrentCommission(sale)
-            const paidCommission = getPaidCommission(sale)
-            const outstandingCommission = getOutstandingCommission(sale)
-            const reversedCommission = getReturnedCommission(sale)
-            const ownerServiceProfit = getOwnerServiceProfit(sale)
-            const providers = [...new Set([
-              ...services.map((item) => getServiceItemProvider(sale, item)),
-              ...commissions.map((commission) => getStaffName(commission?.Staff || commission?.staff)),
-            ].filter((name) => name && name !== '-'))]
-            const paymentMethod = sale.paymentMethod || sale.PaymentMethod || sale.payment_method || sale.paymentType || '-'
-            const serviceTypeLabel = (value) => value === 'home_service' ? 'Home service' : value === 'in_salon' ? 'In-salon' : value || '-'
-            const itemName = (item, type) => type === 'service'
-              ? item?.Service?.name || item?.service?.name || item?.serviceName || item?.name || 'Service'
-              : item?.Product?.name || item?.product?.name || item?.productName || item?.name || 'Product'
+          {selectedSale &&
+            (() => {
+              const sale = selectedSale
+              const services = getServiceItems(sale)
+              const products = getProductItems(sale)
+              const commissions = getCommissions(sale)
+              const returns = getSaleReturns(sale)
+              const returnAmount = getSaleReturnTotal(sale)
+              const serviceRevenue = getRemainingServiceTotal(sale)
+              const productRevenue = getRemainingProductTotal(sale)
+              const grossAmount = Number(sale.totalAmount || 0)
+              const netAmount = Math.max(grossAmount - returnAmount, 0)
+              const earnedCommission = getCurrentCommission(sale)
+              const paidCommission = getPaidCommission(sale)
+              const outstandingCommission = getOutstandingCommission(sale)
+              const reversedCommission = getReturnedCommission(sale)
+              const ownerServiceProfit = getOwnerServiceProfit(sale)
+              const providers = [
+                ...new Set(
+                  [
+                    ...services.map((item) => getServiceItemProvider(sale, item)),
+                    ...commissions.map((commission) =>
+                      getStaffName(commission?.Staff || commission?.staff),
+                    ),
+                  ].filter((name) => name && name !== '-'),
+                ),
+              ]
+              const paymentMethod =
+                sale.paymentMethod ||
+                sale.PaymentMethod ||
+                sale.payment_method ||
+                sale.paymentType ||
+                '-'
+              const serviceTypeLabel = (value) =>
+                value === 'home_service'
+                  ? 'Home service'
+                  : value === 'in_salon'
+                    ? 'In-salon'
+                    : value || '-'
+              const itemName = (item, type) =>
+                type === 'service'
+                  ? item?.Service?.name ||
+                    item?.service?.name ||
+                    item?.serviceName ||
+                    item?.name ||
+                    'Service'
+                  : item?.Product?.name ||
+                    item?.product?.name ||
+                    item?.productName ||
+                    item?.name ||
+                    'Product'
 
-            return (
-              <div className="report-detail-content">
-                {/* TOP SUMMARY */}
-                <div className="report-detail-summary mb-4">
-                  <div>
-                    <span className="report-detail-eyebrow">Net transaction value</span>
-                    <div className="report-detail-total">{money(netAmount)}</div>
-                    <small>{sale.createdAt ? new Date(sale.createdAt).toLocaleString('en-NG') : 'Date not available'}</small>
+              return (
+                <div className="report-detail-content">
+                  {/* TOP SUMMARY */}
+                  <div className="report-detail-summary mb-4">
+                    <div>
+                      <span className="report-detail-eyebrow">Net transaction value</span>
+                      <div className="report-detail-total">{money(netAmount)}</div>
+                      <small className="d-block">
+                        Created At:{' '}
+                        {sale.createdAt
+                          ? new Date(sale.createdAt).toLocaleString('en-NG')
+                          : 'Date not available'}
+                      </small>
+                      {hasBackdatedTransactionDate(sale) && (
+                        <small className="d-block mt-1 fw-semibold text-warning">
+                          Transaction Date:{' '}
+                          {formatTransactionDate(sale.transactionDate || sale.TransactionDate)} ·
+                          Backdated Sale
+                        </small>
+                      )}
+                    </div>
+                    <div className="report-detail-summary-stats">
+                      <div>
+                        <span>Gross amount</span>
+                        <strong>{money(grossAmount)}</strong>
+                      </div>
+                      <div>
+                        <span>Returns</span>
+                        <strong className={returnAmount > 0 ? 'text-danger' : ''}>
+                          {money(returnAmount)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span>Items</span>
+                        <strong>{services.length + products.length}</strong>
+                      </div>
+                    </div>
                   </div>
-                  <div className="report-detail-summary-stats">
-                    <div><span>Gross amount</span><strong>{money(grossAmount)}</strong></div>
-                    <div><span>Returns</span><strong className={returnAmount > 0 ? 'text-danger' : ''}>{money(returnAmount)}</strong></div>
-                    <div><span>Items</span><strong>{services.length + products.length}</strong></div>
-                  </div>
+
+                  {/* TRANSACTION INFORMATION */}
+                  <section className="report-detail-section mb-4">
+                    <div className="report-section-heading">
+                      <span className="report-section-icon">01</span>
+                      <div>
+                        <h6>Transaction information</h6>
+                        <small>Customer, operator and payment details</small>
+                      </div>
+                    </div>
+                    <CRow className="g-3">
+                      {[
+                        ['Customer', getCustomerName(sale)],
+                        ['Recorded by / Cashier', getCashierName(sale)],
+                        ['Payment method', paymentMethod],
+                        ['Service mode', serviceTypeLabel(getServiceType(sale))],
+                        ['Card number', sale.CardNumber || sale.cardNumber || '—'],
+                        ['Stand tag', sale.StandTag || sale.standTag || '—'],
+                      ].map(([label, value]) => (
+                        <CCol xs={12} sm={6} md={4} key={label}>
+                          <div className="report-detail-field">
+                            <span>{label}</span>
+                            <strong>{value || '—'}</strong>
+                          </div>
+                        </CCol>
+                      ))}
+                    </CRow>
+                  </section>
+
+                  {/* SERVICE LINES */}
+                  <section className="report-detail-section mb-4">
+                    <div className="report-section-heading">
+                      <span className="report-section-icon">02</span>
+                      <div>
+                        <h6>Services rendered</h6>
+                        <small>Service-level staff assignment, quantities and returns</small>
+                      </div>
+                      <CBadge color="info" className="ms-auto">
+                        {services.length} service{services.length !== 1 ? 's' : ''}
+                      </CBadge>
+                    </div>
+                    {services.length ? (
+                      <div className="table-responsive">
+                        <table className="table report-detail-lines mb-0">
+                          <thead>
+                            <tr>
+                              <th>Service</th>
+                              <th>Assigned staff</th>
+                              <th>Service mode</th>
+                              <th>Qty</th>
+                              <th>Amount</th>
+                              <th>Return status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {services.map((item, index) => {
+                              const returned = getServiceReturnStatus(sale, item)
+                              const type =
+                                item?.serviceType || item?.ServiceType || getServiceType(sale)
+                              return (
+                                <tr key={item.id || index}>
+                                  <td>
+                                    <strong>{itemName(item, 'service')}</strong>
+                                  </td>
+                                  <td>{getServiceItemProvider(sale, item)}</td>
+                                  <td>
+                                    <span className="report-mode-pill">
+                                      {serviceTypeLabel(type)}
+                                    </span>
+                                  </td>
+                                  <td>{item.quantity || 1}</td>
+                                  <td className="fw-semibold">{money(item.subtotal)}</td>
+                                  <td>
+                                    {returned.returned ? (
+                                      <CBadge color={returned.partial ? 'warning' : 'danger'}>
+                                        {returned.partial
+                                          ? `${returned.returnedQuantity} returned · ${returned.remainingQuantity} left`
+                                          : 'Returned'}
+                                      </CBadge>
+                                    ) : (
+                                      <CBadge color="success">Active</CBadge>
+                                    )}
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="report-detail-empty">
+                        No service items recorded for this transaction.
+                      </div>
+                    )}
+                  </section>
+
+                  {/* PRODUCT LINES */}
+                  <section className="report-detail-section mb-4">
+                    <div className="report-section-heading">
+                      <span className="report-section-icon">03</span>
+                      <div>
+                        <h6>Products sold</h6>
+                        <small>Product quantities, values and return status</small>
+                      </div>
+                      <CBadge color="secondary" className="ms-auto">
+                        {products.length} product{products.length !== 1 ? 's' : ''}
+                      </CBadge>
+                    </div>
+                    {products.length ? (
+                      <div className="table-responsive">
+                        <table className="table report-detail-lines mb-0">
+                          <thead>
+                            <tr>
+                              <th>Product</th>
+                              <th>Quantity</th>
+                              <th>Unit price</th>
+                              <th>Line total</th>
+                              <th>Return status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {products.map((item, index) => {
+                              const returned = getProductReturnStatus(sale, item)
+                              const qty = Number(item.quantity || 1)
+                              const unitPrice = qty > 0 ? Number(item.subtotal || 0) / qty : 0
+                              return (
+                                <tr key={item.id || index}>
+                                  <td>
+                                    <strong>{itemName(item, 'product')}</strong>
+                                  </td>
+                                  <td>{qty}</td>
+                                  <td>{money(unitPrice)}</td>
+                                  <td className="fw-semibold">{money(item.subtotal)}</td>
+                                  <td>
+                                    {returned.returned ? (
+                                      <CBadge color={returned.partial ? 'warning' : 'danger'}>
+                                        {returned.partial
+                                          ? `${returned.returnedQuantity} returned · ${returned.remainingQuantity} left`
+                                          : 'Returned'}
+                                      </CBadge>
+                                    ) : (
+                                      <CBadge color="success">Active</CBadge>
+                                    )}
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="report-detail-empty">
+                        No product items recorded for this transaction.
+                      </div>
+                    )}
+                  </section>
+
+                  {/* COMMISSION */}
+                  <section className="report-detail-section mb-4">
+                    <div className="report-section-heading">
+                      <span className="report-section-icon">04</span>
+                      <div>
+                        <h6>Staff commission breakdown</h6>
+                        <small>Commission records and payment status by staff member</small>
+                      </div>
+                      <CBadge color="primary" className="ms-auto">
+                        {commissions.length} record{commissions.length !== 1 ? 's' : ''}
+                      </CBadge>
+                    </div>
+                    {commissions.length ? (
+                      <div className="table-responsive">
+                        <table className="table report-detail-lines mb-0">
+                          <thead>
+                            <tr>
+                              <th>Staff member</th>
+                              <th>Commission rate</th>
+                              <th>Commission</th>
+                              <th>Paid</th>
+                              <th>Outstanding</th>
+                              <th>Reversed</th>
+                              <th>Status</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {commissions.map((commission, index) => {
+                              const staff = getStaffName(commission?.Staff || commission?.staff)
+                              const amount = Number(
+                                commission?.currentCommissionAmount ??
+                                  commission?.commissionAmount ??
+                                  0,
+                              )
+                              const status = String(commission?.status || '—').toLowerCase()
+                              return (
+                                <tr key={commission.id || index}>
+                                  <td>
+                                    <strong>
+                                      {staff !== '-'
+                                        ? staff
+                                        : commission.staffName || 'Staff not linked'}
+                                    </strong>
+                                  </td>
+                                  <td>{Number(commission?.commissionRate || 0)}%</td>
+                                  <td className="fw-semibold">{money(amount)}</td>
+                                  <td className="text-success">{money(commission?.paidAmount)}</td>
+                                  <td className="text-warning">
+                                    {money(commission?.outstandingCommission)}
+                                  </td>
+                                  <td className="text-danger">
+                                    {money(commission?.returnedCommissionAmount)}
+                                  </td>
+                                  <td>
+                                    <CBadge
+                                      color={
+                                        status === 'paid'
+                                          ? 'success'
+                                          : status === 'pending'
+                                            ? 'warning'
+                                            : 'secondary'
+                                      }
+                                    >
+                                      {commission?.status || 'Not specified'}
+                                    </CBadge>
+                                  </td>
+                                </tr>
+                              )
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="report-detail-empty">
+                        No commission records are attached to this transaction.
+                      </div>
+                    )}
+                    {providers.length > 0 && (
+                      <div className="report-assigned-staff mt-3">
+                        <span className="small text-medium-emphasis me-2">Assigned team</span>
+                        {providers.map((name) => (
+                          <CBadge color="light" textColor="dark" className="me-1 mb-1" key={name}>
+                            {name}
+                          </CBadge>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+
+                  {/* RETURNS HISTORY */}
+                  <section className="report-detail-section mb-4">
+                    <div className="report-section-heading">
+                      <span className="report-section-icon">05</span>
+                      <div>
+                        <h6>Returns & adjustments</h6>
+                        <small>Refund records associated with this sale</small>
+                      </div>
+                      <CBadge color={returns.length ? 'danger' : 'success'} className="ms-auto">
+                        {returns.length} return{returns.length !== 1 ? 's' : ''}
+                      </CBadge>
+                    </div>
+                    {returns.length ? (
+                      <div className="table-responsive">
+                        <table className="table report-detail-lines mb-0">
+                          <thead>
+                            <tr>
+                              <th>Return date</th>
+                              <th>Reference</th>
+                              <th>Reason</th>
+                              <th>Refund amount</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {returns.map((record, index) => (
+                              <tr key={record.id || index}>
+                                <td>
+                                  {record.createdAt
+                                    ? new Date(record.createdAt).toLocaleString('en-NG')
+                                    : '—'}
+                                </td>
+                                <td>
+                                  {record.returnNumber || record.reference || record.id || '—'}
+                                </td>
+                                <td>{record.reason || record.notes || '—'}</td>
+                                <td className="fw-semibold text-danger">
+                                  -{money(record.totalRefund)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="report-detail-empty">
+                        There are no returns or refunds for this transaction.
+                      </div>
+                    )}
+                  </section>
+
+                  {/* FINANCIAL SUMMARY */}
+                  <section className="report-detail-section report-financial-section">
+                    <div className="report-section-heading">
+                      <span className="report-section-icon">06</span>
+                      <div>
+                        <h6>Financial summary</h6>
+                        <small>Transaction value and current commission position</small>
+                      </div>
+                    </div>
+                    <div className="report-financial-grid">
+                      <div>
+                        <span>Gross sale</span>
+                        <strong>{money(grossAmount)}</strong>
+                      </div>
+                      <div>
+                        <span>Service revenue after returns</span>
+                        <strong>{money(serviceRevenue)}</strong>
+                      </div>
+                      <div>
+                        <span>Product revenue after returns</span>
+                        <strong>{money(productRevenue)}</strong>
+                      </div>
+                      <div>
+                        <span>Refunds / returns</span>
+                        <strong className="text-danger">-{money(returnAmount)}</strong>
+                      </div>
+                      <div>
+                        <span>Net transaction</span>
+                        <strong>{money(netAmount)}</strong>
+                      </div>
+                      <div>
+                        <span>Commission total</span>
+                        <strong>{money(earnedCommission)}</strong>
+                      </div>
+                      <div>
+                        <span>Commission paid</span>
+                        <strong className="text-success">{money(paidCommission)}</strong>
+                      </div>
+                      <div>
+                        <span>Commission outstanding</span>
+                        <strong className="text-warning">{money(outstandingCommission)}</strong>
+                      </div>
+                      <div>
+                        <span>Commission reversed</span>
+                        <strong className="text-danger">{money(reversedCommission)}</strong>
+                      </div>
+                      <div className="report-owner-profit">
+                        <span>Owner service profit*</span>
+                        <strong>{money(ownerServiceProfit)}</strong>
+                      </div>
+                    </div>
+                    <small className="text-medium-emphasis d-block mt-3">
+                      *Owner service profit follows the report's existing calculation and is
+                      displayed here without changing the underlying report logic.
+                    </small>
+                  </section>
                 </div>
-
-                {/* TRANSACTION INFORMATION */}
-                <section className="report-detail-section mb-4">
-                  <div className="report-section-heading"><span className="report-section-icon">01</span><div><h6>Transaction information</h6><small>Customer, operator and payment details</small></div></div>
-                  <CRow className="g-3">
-                    {[
-                      ['Customer', getCustomerName(sale)],
-                      ['Recorded by / Cashier', getCashierName(sale)],
-                      ['Payment method', paymentMethod],
-                      ['Service mode', serviceTypeLabel(getServiceType(sale))],
-                      ['Card number', sale.CardNumber || sale.cardNumber || '—'],
-                      ['Stand tag', sale.StandTag || sale.standTag || '—'],
-                    ].map(([label, value]) => (
-                      <CCol xs={12} sm={6} md={4} key={label}>
-                        <div className="report-detail-field"><span>{label}</span><strong>{value || '—'}</strong></div>
-                      </CCol>
-                    ))}
-                  </CRow>
-                </section>
-
-                {/* SERVICE LINES */}
-                <section className="report-detail-section mb-4">
-                  <div className="report-section-heading"><span className="report-section-icon">02</span><div><h6>Services rendered</h6><small>Service-level staff assignment, quantities and returns</small></div><CBadge color="info" className="ms-auto">{services.length} service{services.length !== 1 ? 's' : ''}</CBadge></div>
-                  {services.length ? (
-                    <div className="table-responsive"><table className="table report-detail-lines mb-0">
-                      <thead><tr><th>Service</th><th>Assigned staff</th><th>Service mode</th><th>Qty</th><th>Amount</th><th>Return status</th></tr></thead>
-                      <tbody>{services.map((item, index) => {
-                        const returned = getServiceReturnStatus(sale, item)
-                        const type = item?.serviceType || item?.ServiceType || getServiceType(sale)
-                        return <tr key={item.id || index}>
-                          <td><strong>{itemName(item, 'service')}</strong></td>
-                          <td>{getServiceItemProvider(sale, item)}</td>
-                          <td><span className="report-mode-pill">{serviceTypeLabel(type)}</span></td>
-                          <td>{item.quantity || 1}</td>
-                          <td className="fw-semibold">{money(item.subtotal)}</td>
-                          <td>{returned.returned ? <CBadge color={returned.partial ? 'warning' : 'danger'}>{returned.partial ? `${returned.returnedQuantity} returned · ${returned.remainingQuantity} left` : 'Returned'}</CBadge> : <CBadge color="success">Active</CBadge>}</td>
-                        </tr>
-                      })}</tbody>
-                    </table></div>
-                  ) : <div className="report-detail-empty">No service items recorded for this transaction.</div>}
-                </section>
-
-                {/* PRODUCT LINES */}
-                <section className="report-detail-section mb-4">
-                  <div className="report-section-heading"><span className="report-section-icon">03</span><div><h6>Products sold</h6><small>Product quantities, values and return status</small></div><CBadge color="secondary" className="ms-auto">{products.length} product{products.length !== 1 ? 's' : ''}</CBadge></div>
-                  {products.length ? (
-                    <div className="table-responsive"><table className="table report-detail-lines mb-0">
-                      <thead><tr><th>Product</th><th>Quantity</th><th>Unit price</th><th>Line total</th><th>Return status</th></tr></thead>
-                      <tbody>{products.map((item, index) => {
-                        const returned = getProductReturnStatus(sale, item)
-                        const qty = Number(item.quantity || 1)
-                        const unitPrice = qty > 0 ? Number(item.subtotal || 0) / qty : 0
-                        return <tr key={item.id || index}>
-                          <td><strong>{itemName(item, 'product')}</strong></td><td>{qty}</td><td>{money(unitPrice)}</td><td className="fw-semibold">{money(item.subtotal)}</td>
-                          <td>{returned.returned ? <CBadge color={returned.partial ? 'warning' : 'danger'}>{returned.partial ? `${returned.returnedQuantity} returned · ${returned.remainingQuantity} left` : 'Returned'}</CBadge> : <CBadge color="success">Active</CBadge>}</td>
-                        </tr>
-                      })}</tbody>
-                    </table></div>
-                  ) : <div className="report-detail-empty">No product items recorded for this transaction.</div>}
-                </section>
-
-                {/* COMMISSION */}
-                <section className="report-detail-section mb-4">
-                  <div className="report-section-heading"><span className="report-section-icon">04</span><div><h6>Staff commission breakdown</h6><small>Commission records and payment status by staff member</small></div><CBadge color="primary" className="ms-auto">{commissions.length} record{commissions.length !== 1 ? 's' : ''}</CBadge></div>
-                  {commissions.length ? (
-                    <div className="table-responsive"><table className="table report-detail-lines mb-0">
-                      <thead><tr><th>Staff member</th><th>Commission rate</th><th>Commission</th><th>Paid</th><th>Outstanding</th><th>Reversed</th><th>Status</th></tr></thead>
-                      <tbody>{commissions.map((commission, index) => {
-                        const staff = getStaffName(commission?.Staff || commission?.staff)
-                        const amount = Number(commission?.currentCommissionAmount ?? commission?.commissionAmount ?? 0)
-                        const status = String(commission?.status || '—').toLowerCase()
-                        return <tr key={commission.id || index}>
-                          <td><strong>{staff !== '-' ? staff : commission.staffName || 'Staff not linked'}</strong></td>
-                          <td>{Number(commission?.commissionRate || 0)}%</td>
-                          <td className="fw-semibold">{money(amount)}</td>
-                          <td className="text-success">{money(commission?.paidAmount)}</td>
-                          <td className="text-warning">{money(commission?.outstandingCommission)}</td>
-                          <td className="text-danger">{money(commission?.returnedCommissionAmount)}</td>
-                          <td><CBadge color={status === 'paid' ? 'success' : status === 'pending' ? 'warning' : 'secondary'}>{commission?.status || 'Not specified'}</CBadge></td>
-                        </tr>
-                      })}</tbody>
-                    </table></div>
-                  ) : <div className="report-detail-empty">No commission records are attached to this transaction.</div>}
-                  {providers.length > 0 && <div className="report-assigned-staff mt-3"><span className="small text-medium-emphasis me-2">Assigned team</span>{providers.map((name) => <CBadge color="light" textColor="dark" className="me-1 mb-1" key={name}>{name}</CBadge>)}</div>}
-                </section>
-
-                {/* RETURNS HISTORY */}
-                <section className="report-detail-section mb-4">
-                  <div className="report-section-heading"><span className="report-section-icon">05</span><div><h6>Returns & adjustments</h6><small>Refund records associated with this sale</small></div><CBadge color={returns.length ? 'danger' : 'success'} className="ms-auto">{returns.length} return{returns.length !== 1 ? 's' : ''}</CBadge></div>
-                  {returns.length ? <div className="table-responsive"><table className="table report-detail-lines mb-0"><thead><tr><th>Return date</th><th>Reference</th><th>Reason</th><th>Refund amount</th></tr></thead><tbody>{returns.map((record, index) => <tr key={record.id || index}><td>{record.createdAt ? new Date(record.createdAt).toLocaleString('en-NG') : '—'}</td><td>{record.returnNumber || record.reference || record.id || '—'}</td><td>{record.reason || record.notes || '—'}</td><td className="fw-semibold text-danger">-{money(record.totalRefund)}</td></tr>)}</tbody></table></div> : <div className="report-detail-empty">There are no returns or refunds for this transaction.</div>}
-                </section>
-
-                {/* FINANCIAL SUMMARY */}
-                <section className="report-detail-section report-financial-section">
-                  <div className="report-section-heading"><span className="report-section-icon">06</span><div><h6>Financial summary</h6><small>Transaction value and current commission position</small></div></div>
-                  <div className="report-financial-grid">
-                    <div><span>Gross sale</span><strong>{money(grossAmount)}</strong></div>
-                    <div><span>Service revenue after returns</span><strong>{money(serviceRevenue)}</strong></div>
-                    <div><span>Product revenue after returns</span><strong>{money(productRevenue)}</strong></div>
-                    <div><span>Refunds / returns</span><strong className="text-danger">-{money(returnAmount)}</strong></div>
-                    <div><span>Net transaction</span><strong>{money(netAmount)}</strong></div>
-                    <div><span>Commission total</span><strong>{money(earnedCommission)}</strong></div>
-                    <div><span>Commission paid</span><strong className="text-success">{money(paidCommission)}</strong></div>
-                    <div><span>Commission outstanding</span><strong className="text-warning">{money(outstandingCommission)}</strong></div>
-                    <div><span>Commission reversed</span><strong className="text-danger">{money(reversedCommission)}</strong></div>
-                    <div className="report-owner-profit"><span>Owner service profit*</span><strong>{money(ownerServiceProfit)}</strong></div>
-                  </div>
-                  <small className="text-medium-emphasis d-block mt-3">*Owner service profit follows the report's existing calculation and is displayed here without changing the underlying report logic.</small>
-                </section>
-              </div>
-            )
-          })()}
+              )
+            })()}
         </CModalBody>
         <CModalFooter className="report-detail-footer">
-          <div className="me-auto small text-medium-emphasis">Read-only transaction details · Existing report figures and actions are unchanged</div>
-          {selectedSale && <CButton color="warning" onClick={() => { setShowSaleDetails(false); handleReturn(selectedSale) }} disabled={selectedSale.status === 'refunded'}>Process Return</CButton>}
-          <CButton color="secondary" variant="outline" onClick={() => setShowSaleDetails(false)}>Close</CButton>
+          <div className="me-auto small text-medium-emphasis">
+            Read-only transaction details · Existing report figures and actions are unchanged
+          </div>
+          {selectedSale && (
+            <CButton
+              color="warning"
+              onClick={() => {
+                setShowSaleDetails(false)
+                handleReturn(selectedSale)
+              }}
+              disabled={selectedSale.status === 'refunded'}
+            >
+              Process Return
+            </CButton>
+          )}
+          <CButton color="secondary" variant="outline" onClick={() => setShowSaleDetails(false)}>
+            Close
+          </CButton>
         </CModalFooter>
       </CModal>
 

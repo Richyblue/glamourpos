@@ -65,6 +65,22 @@ const ServiceProviderReport = () => {
   const getServiceName = (item) =>
     item?.Service?.name || item?.service?.name || item?.serviceName || item?.name || 'Service'
 
+  const formatReportDate = (value) => {
+    if (!value) return '-'
+
+    // Preserve date-only values without timezone shifting.
+    const raw = String(value)
+    const dateOnly = raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/)
+
+    if (dateOnly) {
+      const [, year, month, day] = dateOnly
+      return new Date(Number(year), Number(month) - 1, Number(day)).toLocaleDateString('en-NG')
+    }
+
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('en-NG')
+  }
+
   const getCommissions = (sale) => sale?.Commissions || sale?.commissions || []
 
   const getReturns = (sale) =>
@@ -304,7 +320,13 @@ const ServiceProviderReport = () => {
           outstandingCommission,
           ownerShare,
 
+          // Keep the original system-entry date unchanged.
           date: sale.createdAt,
+          createdAt: sale.createdAt,
+
+          // Only approved manual backdated sales should have this value.
+          transactionDate: sale.transactionDate || sale.TransactionDate || null,
+          isBackdated: Boolean(sale.transactionDate || sale.TransactionDate),
           status: sale.status || 'completed',
           approvalStatus: sale.approvalStatus || 'approved',
 
@@ -451,7 +473,9 @@ const ServiceProviderReport = () => {
       "Owner's Share": row.ownerShare,
       'Service Mode': row.serviceType === 'home_service' ? 'Home Service' : 'In-Salon',
       Status: row.status,
-      Date: row.date ? new Date(row.date).toLocaleDateString('en-NG') : '-',
+      'Created At': row.createdAt ? new Date(row.createdAt).toLocaleString('en-NG') : '-',
+      'Transaction Date': row.transactionDate ? formatReportDate(row.transactionDate) : '-',
+      'Sale Entry Type': row.isBackdated ? 'Backdated Sale' : 'Regular POS Sale',
     }))
 
     const worksheet = XLSX.utils.json_to_sheet(exportData)
@@ -725,7 +749,8 @@ const ServiceProviderReport = () => {
                   <CTableHeaderCell>Outstanding</CTableHeaderCell>
                   <CTableHeaderCell>Owner Share</CTableHeaderCell>
                   <CTableHeaderCell>Status</CTableHeaderCell>
-                  <CTableHeaderCell>Date</CTableHeaderCell>
+                  <CTableHeaderCell>Created At</CTableHeaderCell>
+                  <CTableHeaderCell>Transaction Date</CTableHeaderCell>
                 </CTableRow>
               </CTableHead>
 
@@ -805,15 +830,30 @@ const ServiceProviderReport = () => {
                         )}
                       </CTableDataCell>
 
-                      <CTableDataCell>
-                        {row.date ? new Date(row.date).toLocaleDateString('en-NG') : '-'}
+                      <CTableDataCell className="text-nowrap">
+                        {formatReportDate(row.createdAt)}
+                      </CTableDataCell>
+
+                      <CTableDataCell className="text-nowrap">
+                        {row.transactionDate ? (
+                          <>
+                            <div>{formatReportDate(row.transactionDate)}</div>
+                            {row.isBackdated && (
+                              <CBadge color="warning" className="mt-1">
+                                BACKDATED SALE
+                              </CBadge>
+                            )}
+                          </>
+                        ) : (
+                          '—'
+                        )}
                       </CTableDataCell>
                     </CTableRow>
                   ))
                 ) : (
                   <CTableRow>
                     <CTableDataCell
-                      colSpan={selectedProvider === 'all' ? 13 : 12}
+                      colSpan={selectedProvider === 'all' ? 14 : 13}
                       className="text-center py-5"
                     >
                       <CIcon icon={cilSearch} size="3xl" className="text-medium-emphasis mb-3" />

@@ -105,7 +105,25 @@ export default function ManualSalesApprovalPage({ API_URL, currentUser }) {
   const [actionBusy, setActionBusy] = useState(false)
   const [notice, setNotice] = useState(null)
 
-  const isAdmin = String(currentUser?.role || '').toLowerCase() === 'admin'
+  // Retrieve the authenticated user saved during login
+  const storedUser = (() => {
+    try {
+      return JSON.parse(localStorage.getItem('user') || localStorage.getItem('imvon_user') || '{}')
+    } catch (error) {
+      return {}
+    }
+  })()
+
+  // Use the supplied user, falling back to the stored login user
+  const authenticatedUser = currentUser || storedUser
+
+  const userRole =
+    authenticatedUser?.role ?? authenticatedUser?.Role?.name ?? authenticatedUser?.roleName ?? ''
+
+  const isAdmin =
+    String(typeof userRole === 'object' ? userRole.name : userRole)
+      .trim()
+      .toLowerCase() === 'admin'
   const apiRoot = normalizeApiUrl(API_URL)
 
   const authConfig = useCallback(() => {
