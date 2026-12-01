@@ -57,6 +57,7 @@ import { DocsComponents, DocsExample } from 'src/components'
 import ShowHeldSalesModal from './ShowHeldSalesModal'
 import { Link, NavLink } from 'react-router-dom'
 import LogoutButton from '../auth/logout'
+import ManualSalesDrawer from './ManualSalesDrawer'
 const POSPage = () => {
   const [activeTab, setActiveTab] = useState('services')
 
@@ -124,6 +125,7 @@ const POSPage = () => {
   // ==========================================================
   // STAFF TIP
   // ==========================================================
+  const [showManualSalesDrawer, setShowManualSalesDrawer] = useState(false)
   const [showStaffTipModal, setShowStaffTipModal] = useState(false)
   const [staffTipLoading, setStaffTipLoading] = useState(false)
 
@@ -1774,6 +1776,30 @@ const POSPage = () => {
               </span>
             </button>
           ))}
+
+          <button
+            type="button"
+            onClick={() => setShowManualSalesDrawer(true)}
+            title="Manual sales and approvals"
+            style={{
+              width: '44px',
+              height: '52px',
+              marginBottom: '4px',
+              border: '1px solid rgba(200,170,100,.35)',
+              borderRadius: '5px',
+              background: '#171d18',
+              color: '#d5b66f',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '4px',
+              cursor: 'pointer',
+            }}
+          >
+            <CIcon icon={cilNotes} size="sm" />
+            <span style={{ fontSize: '6px', fontWeight: 900, letterSpacing: '.4px' }}>MANUAL</span>
+          </button>
 
           <div style={{ flex: 1 }} />
 
@@ -4238,6 +4264,20 @@ const POSPage = () => {
           )}
         </CModalBody>
       </CModal>
+
+      <ManualSalesDrawer
+        visible={showManualSalesDrawer}
+        onClose={() => setShowManualSalesDrawer(false)}
+        API_URL={API_URL}
+        currentUser={currentUser}
+        cart={cart}
+        selectedCustomer={selectedCustomer}
+        discount={discount}
+        subtotal={subtotal}
+        total={total}
+        staff={staff}
+        customers={customerss}
+      />
 
       <ReceiptModal
         show={showReceiptModal}
