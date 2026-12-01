@@ -51,7 +51,24 @@ const dateTime = (value) => {
       })
 }
 
-const getSaleData = (record) => record?.saleData || {}
+const getSaleData = (record) => {
+  const raw = record?.saleData
+
+  if (!raw) return {}
+
+  if (typeof raw === 'object') return raw
+
+  if (typeof raw === 'string') {
+    try {
+      return JSON.parse(raw)
+    } catch (error) {
+      console.error('Invalid manual sale data:', error)
+      return {}
+    }
+  }
+
+  return {}
+}
 const getItems = (record) =>
   Array.isArray(getSaleData(record).items) ? getSaleData(record).items : []
 const getTotal = (record) => {
