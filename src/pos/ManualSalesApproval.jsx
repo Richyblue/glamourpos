@@ -90,7 +90,7 @@ const getItemName = (item) =>
 
 const normalizeApiUrl = (base) => `${String(base || '').replace(/\/+$/, '')}/`
 
-export default function ManualSalesApprovalPage({ API_URL, currentUser }) {
+export default function ManualSalesApprovalPage({currentUser }) {
   const [records, setRecords] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -104,6 +104,7 @@ export default function ManualSalesApprovalPage({ API_URL, currentUser }) {
   const [rejectionReason, setRejectionReason] = useState('')
   const [actionBusy, setActionBusy] = useState(false)
   const [notice, setNotice] = useState(null)
+  const API_URL = import.meta.env.VITE_BACKEND_URL
 
   // Retrieve the authenticated user saved during login
   const storedUser = (() => {
