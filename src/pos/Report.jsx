@@ -780,13 +780,12 @@ const Report = () => {
     const grouped = {}
 
     filteredSales.forEach((sale) => {
-      const date =
-        sale.transactionDate || sale.TransactionDate || sale.createdAt
-          ? new Date(sale.createdAt).toLocaleDateString('en-NG', {
-              day: '2-digit',
-              month: 'short',
-            })
-          : 'Unknown'
+      const date = sale.createdAt
+        ? new Date(sale.createdAt).toLocaleDateString('en-NG', {
+            day: '2-digit',
+            month: 'short',
+          })
+        : 'Unknown'
 
       if (!grouped[date]) {
         grouped[date] = {
