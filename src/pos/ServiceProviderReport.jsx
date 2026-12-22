@@ -321,7 +321,7 @@ const ServiceProviderReport = () => {
           ownerShare,
 
           // Keep the original system-entry date unchanged.
-          date: sale.createdAt,
+          date: sale.transactionDate || sale.TransactionDate || sale.createdAt,
           createdAt: sale.createdAt,
 
           // Only approved manual backdated sales should have this value.

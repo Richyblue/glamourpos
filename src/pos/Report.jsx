@@ -780,8 +780,9 @@ const Report = () => {
     const grouped = {}
 
     filteredSales.forEach((sale) => {
-      const date = sale.createdAt
-        ? new Date(sale.createdAt).toLocaleDateString('en-NG', {
+      const reportingDate = sale.transactionDate || sale.TransactionDate || sale.createdAt
+      const date = reportingDate
+        ? new Date(reportingDate).toLocaleDateString('en-NG', {
             day: '2-digit',
             month: 'short',
           })

@@ -965,7 +965,21 @@ const MySales = () => {
                               className="text-body-secondary me-2"
                             />
 
-                            <span className="small">{formatDateTime(sale.createdAt)}</span>
+                            <div className="d-flex flex-column">
+                              {sale.transactionDate ? (
+                                <>
+                                  <span className="small fw-semibold">
+                                    {new Date(`${sale.transactionDate}T00:00:00`).toLocaleDateString('en-NG')}
+                                  </span>
+                                  <span className="text-warning small">Backdated transaction</span>
+                                  <span className="text-medium-emphasis small">
+                                    Entered: {formatDateTime(sale.createdAt)}
+                                  </span>
+                                </>
+                              ) : (
+                                <span className="small">{formatDateTime(sale.createdAt)}</span>
+                              )}
+                            </div>
                           </div>
                         </CTableDataCell>
                       </CTableRow>
