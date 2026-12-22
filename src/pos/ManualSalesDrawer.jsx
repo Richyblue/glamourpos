@@ -99,6 +99,8 @@ export default function ManualSalesDrawer({
   const [paymentMethod, setPaymentMethod] = useState('cash')
   const [serviceType, setServiceType] = useState('in_salon')
   const [serviceProviderId, setServiceProviderId] = useState('')
+  const [serviceStaffAssignments, setServiceStaffAssignments] = useState({})
+  const [staffTips, setStaffTips] = useState([])
   const [note, setNote] = useState('')
   const [status, setStatus] = useState('pending')
   const [records, setRecords] = useState([])
@@ -163,6 +165,29 @@ export default function ManualSalesDrawer({
     }
   }
 
+  const isServiceItem = (item) =>
+    item?.type === 'service' || item?.itemType === 'service' || item?.ServiceId || item?.serviceId || item?.Service?.id || item?.service?.id
+
+  const getServiceId = (item) => {
+    const id = Number(item?.serviceId || item?.ServiceId || item?.service?.id || item?.Service?.id || (isServiceItem(item) ? item?.id : null))
+    return Number.isInteger(id) && id > 0 ? id : null
+  }
+
+  const serviceItems = cart.filter((item) => isServiceItem(item) && getServiceId(item))
+
+  const handleServiceStaffChange = (serviceId, staffId) => {
+    setServiceStaffAssignments((current) => {
+      const next = { ...current }
+      if (staffId) next[Number(serviceId)] = String(staffId)
+      else delete next[Number(serviceId)]
+      return next
+    })
+  }
+
+  const addStaffTip = () => setStaffTips((current) => [...current, { staffId: '', amount: '', paymentMethod: paymentMethod === 'mixed' ? 'cash' : paymentMethod, note: '' }])
+  const updateStaffTip = (index, field, value) => setStaffTips((current) => current.map((tip, i) => i === index ? { ...tip, [field]: value } : tip))
+  const removeStaffTip = (index) => setStaffTips((current) => current.filter((_, i) => i !== index))
+
   const submitManualSale = async () => {
     if (!cart.length) {
       setMessage('Add at least one service or product to the POS cart first.')
@@ -170,6 +195,19 @@ export default function ManualSalesDrawer({
     }
     if (!transactionDate) {
       setMessage('Select the actual transaction date.')
+      return
+    }
+    const serviceStaffAssignmentList = serviceItems.map((item) => {
+      const serviceId = getServiceId(item)
+      const staffId = serviceStaffAssignments[serviceId] || (serviceItems.length === 1 ? serviceProviderId : '')
+      return staffId ? { serviceId, staffId: Number(staffId) } : null
+    }).filter(Boolean)
+    if (serviceItems.some((item) => !serviceStaffAssignmentList.some((a) => a.serviceId === getServiceId(item)))) {
+      setMessage('Assign a staff member to every service before submitting.')
+      return
+    }
+    if (staffTips.some((tip) => !tip.staffId || Number(tip.amount) <= 0 || !['cash', 'pos', 'transfer'].includes(tip.paymentMethod))) {
+      setMessage('Complete each staff tip with a staff member, valid amount and payment method.')
       return
     }
     try {
@@ -186,7 +224,13 @@ export default function ManualSalesDrawer({
         note: note.trim() || null,
         subtotal: Number(subtotal || 0),
         totalAmount: Number(total || 0),
-        serviceStaffAssignments: [],
+        serviceStaffAssignments: serviceStaffAssignmentList,
+        staffTips: staffTips.map((tip) => ({
+          staffId: Number(tip.staffId),
+          amount: Number(tip.amount),
+          paymentMethod: tip.paymentMethod,
+          note: tip.note?.trim() || null,
+        })),
         // Manual submissions are pending only. Do not redeem points or
         // perform any client-side stock, commission or loyalty operations.
         usePoints: false,
@@ -200,6 +244,9 @@ export default function ManualSalesDrawer({
       )
       setMessage(response.data?.message || 'Manual sale submitted for approval.')
       setNote('')
+      setStaffTips([])
+      setServiceStaffAssignments({})
+      setServiceProviderId('')
       if (isAdmin) {
         setTab('approvals')
         setStatus('pending')
@@ -488,25 +535,51 @@ export default function ManualSalesDrawer({
                     <option value="home_service">Home service</option>
                   </select>
                 </div>
-                <div>
-                  <label style={labelStyle}>Primary service provider</label>
-                  <select
-                    value={serviceProviderId}
-                    onChange={(e) => setServiceProviderId(e.target.value)}
-                    style={fieldStyle}
-                  >
-                    <option value="">Select staff (optional)</option>
-                    {staff.map((member) => (
-                      <option key={member.id} value={member.id}>
-                        {member.User?.fullname ||
-                          member.user?.fullname ||
-                          member.fullname ||
-                          `Staff #${member.id}`}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                {serviceItems.length === 1 && (
+                  <div>
+                    <label style={labelStyle}>Primary service provider</label>
+                    <select value={serviceProviderId} onChange={(e) => setServiceProviderId(e.target.value)} style={fieldStyle}>
+                      <option value="">Select staff</option>
+                      {staff.map((member) => <option key={member.id} value={member.id}>{member.User?.fullname || member.user?.fullname || member.fullname || `Staff #${member.id}`}</option>)}
+                    </select>
+                  </div>
+                )}
               </div>
+
+              {serviceItems.length > 0 && (
+                <section style={{ marginTop: 18, padding: 14, border: '1px solid #34443a', borderRadius: 10, background: '#141d18' }}>
+                  <div style={{ color: '#d5b66f', fontSize: 10, fontWeight: 900, letterSpacing: '.1em', marginBottom: 10 }}>SERVICE PROVIDER ASSIGNMENTS</div>
+                  {serviceItems.map((item, index) => {
+                    const serviceId = getServiceId(item)
+                    const selected = serviceStaffAssignments[serviceId] || (serviceItems.length === 1 ? serviceProviderId : '')
+                    return <div key={`${serviceId}-${index}`} style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'center', marginBottom: 10 }}>
+                      <div style={{ fontSize: 12, color: '#e5ebe7' }}>{item.name || item.serviceName || item.Service?.name || item.service?.name || `Service ${index + 1}`}</div>
+                      <select value={selected} onChange={(e) => { handleServiceStaffChange(serviceId, e.target.value); if (serviceItems.length === 1) setServiceProviderId(e.target.value) }} style={fieldStyle}>
+                        <option value="">Select staff</option>
+                        {staff.map((member) => <option key={member.id} value={member.id}>{member.User?.fullname || member.user?.fullname || member.fullname || `Staff #${member.id}`}</option>)}
+                      </select>
+                    </div>
+                  })}
+                  <div style={{ color: '#93a198', fontSize: 10 }}>Assign each service to the staff member who performed it, matching the normal POS workflow.</div>
+                </section>
+              )}
+
+              <section style={{ marginTop: 18, padding: 14, border: '1px solid #34443a', borderRadius: 10, background: '#141d18' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <div>
+                    <div style={{ color: '#d5b66f', fontSize: 10, fontWeight: 900, letterSpacing: '.1em' }}>STAFF TIPS</div>
+                    <div style={{ color: '#93a198', fontSize: 10, marginTop: 4 }}>Tips are recorded only after this manual sale is approved.</div>
+                  </div>
+                  <button type="button" onClick={addStaffTip} style={secondaryButton}>+ ADD TIP</button>
+                </div>
+                {staffTips.map((tip, index) => <div key={index} style={{ display: 'grid', gridTemplateColumns: '1.2fr .8fr .8fr auto', gap: 8, marginTop: 12, alignItems: 'end' }}>
+                  <div><label style={labelStyle}>Staff</label><select value={tip.staffId} onChange={(e) => updateStaffTip(index, 'staffId', e.target.value)} style={fieldStyle}><option value="">Select staff</option>{staff.map((member) => <option key={member.id} value={member.id}>{member.User?.fullname || member.user?.fullname || member.fullname || `Staff #${member.id}`}</option>)}</select></div>
+                  <div><label style={labelStyle}>Amount (₦)</label><input type="number" min="0.01" step="0.01" value={tip.amount} onChange={(e) => updateStaffTip(index, 'amount', e.target.value)} style={fieldStyle} /></div>
+                  <div><label style={labelStyle}>Payment</label><select value={tip.paymentMethod} onChange={(e) => updateStaffTip(index, 'paymentMethod', e.target.value)} style={fieldStyle}><option value="cash">Cash</option><option value="pos">POS</option><option value="transfer">Transfer</option></select></div>
+                  <button type="button" onClick={() => removeStaffTip(index)} style={{ ...secondaryButton, padding: '10px' }}>×</button>
+                  <div style={{ gridColumn: '1 / -1' }}><label style={labelStyle}>Tip note (optional)</label><input value={tip.note} onChange={(e) => updateStaffTip(index, 'note', e.target.value)} placeholder="Optional tip note" style={fieldStyle} /></div>
+                </div>)}
+              </section>
 
               <div style={{ marginTop: 15 }}>
                 <label style={labelStyle}>Submission note</label>
@@ -1044,6 +1117,31 @@ export default function ManualSalesDrawer({
                       <p style={{ color: '#9aa79f', fontSize: 10, marginTop: 10 }}>
                         Note: {selectedRecord.saleData.note}
                       </p>
+                    )}
+                    {Array.isArray(saleDataFor(selectedRecord)?.serviceStaffAssignments) && saleDataFor(selectedRecord).serviceStaffAssignments.length > 0 && (
+                      <div style={{ marginTop: 14, padding: 11, borderRadius: 8, background: '#141d18', border: '1px solid #34443a' }}>
+                        <div style={{ ...labelStyle, color: '#c8aa64' }}>SERVICE PROVIDER ASSIGNMENTS</div>
+                        {saleDataFor(selectedRecord).serviceStaffAssignments.map((assignment, index) => {
+                          const item = itemsFor(selectedRecord).find((candidate) => Number(candidate.serviceId || candidate.ServiceId || candidate.id) === Number(assignment.serviceId))
+                          const member = staff.find((candidate) => Number(candidate.id) === Number(assignment.staffId))
+                          return <div key={`${assignment.serviceId}-${index}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 10, padding: '4px 0' }}>
+                            <span>{item?.name || item?.serviceName || `Service #${assignment.serviceId}`}</span>
+                            <strong>{member?.User?.fullname || member?.user?.fullname || member?.fullname || `Staff #${assignment.staffId}`}</strong>
+                          </div>
+                        })}
+                      </div>
+                    )}
+                    {Array.isArray(saleDataFor(selectedRecord)?.staffTips) && saleDataFor(selectedRecord).staffTips.length > 0 && (
+                      <div style={{ marginTop: 14, padding: 11, borderRadius: 8, background: '#141d18', border: '1px solid #66552f' }}>
+                        <div style={{ ...labelStyle, color: '#c8aa64' }}>STAFF TIPS TO RECORD ON APPROVAL</div>
+                        {saleDataFor(selectedRecord).staffTips.map((tip, index) => {
+                          const member = staff.find((candidate) => Number(candidate.id) === Number(tip.staffId))
+                          return <div key={`${tip.staffId}-${index}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 10, fontSize: 10, padding: '5px 0' }}>
+                            <span>{member?.User?.fullname || member?.user?.fullname || member?.fullname || `Staff #${tip.staffId}`} · {String(tip.paymentMethod || 'cash').toUpperCase()}</span>
+                            <strong style={{ color: '#d5b66f' }}>{money(tip.amount)}</strong>
+                          </div>
+                        })}
+                      </div>
                     )}
                     {selectedRecord.status === 'pending' && (
                       <>
