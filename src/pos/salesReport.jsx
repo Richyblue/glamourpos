@@ -966,12 +966,14 @@ const MySales = () => {
                             />
 
                             <div className="d-flex flex-column">
-                              {sale.transactionDate ? (
+                              {sale.isManualSale && sale.transactionDate ? (
                                 <>
                                   <span className="small fw-semibold">
                                     {new Date(`${sale.transactionDate}T00:00:00`).toLocaleDateString('en-NG')}
                                   </span>
-                                  <span className="text-warning small">Backdated transaction</span>
+                                  {sale.isBackdated && (
+                                    <span className="text-warning small">Backdated transaction</span>
+                                  )}
                                   <span className="text-medium-emphasis small">
                                     Entered: {formatDateTime(sale.createdAt)}
                                   </span>

@@ -90,17 +90,19 @@ const Report = () => {
     return `₦${Number(value || 0).toLocaleString()}`
   }
 
-  // Transaction date is additional metadata for approved backdated sales.
-  // createdAt remains the original system-recorded timestamp for every sale.
-  const hasBackdatedTransactionDate = (sale) =>
-    Boolean(sale?.transactionDate || sale?.TransactionDate)
+  // A transaction date alone does not mean a sale is backdated. The backend
+  // identifies approved manual entries and compares the entered date with createdAt.
+  const hasBackdatedTransactionDate = (sale) => Boolean(sale?.isBackdated)
+
+  const isManualSale = (sale) => Boolean(sale?.isManualSale)
+  const hasManualSale = isManualSale
 
   const formatTransactionDate = (value) => {
     if (!value) return '-'
 
     // DATEONLY values should be parsed locally to avoid UTC date shifting.
     const raw = String(value)
-    const dateOnly = raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/)
+    const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/)
 
     if (dateOnly) {
       const [, year, month, day] = dateOnly
@@ -990,12 +992,12 @@ const Report = () => {
 
         'Created At': sale.createdAt ? new Date(sale.createdAt).toLocaleString('en-NG') : '-',
 
-        'Transaction Date': hasBackdatedTransactionDate(sale)
+        'Transaction Date': isManualSale(sale)
           ? formatTransactionDate(sale.transactionDate || sale.TransactionDate)
           : '-',
 
-        'Sale Entry Type': hasBackdatedTransactionDate(sale)
-          ? 'Backdated Sale'
+        'Sale Entry Type': hasManualSale(sale)
+          ? (hasBackdatedTransactionDate(sale) ? 'Backdated Manual Sale' : 'Manual Sale')
           : 'Regular POS Sale',
       })
     })
@@ -1603,14 +1605,17 @@ const Report = () => {
                       </CTableDataCell>
 
                       <CTableDataCell>
-                        {hasBackdatedTransactionDate(sale) ? (
+                        {isManualSale(sale) ? (
                           <>
                             <div className="fw-semibold">
                               {formatTransactionDate(sale.transactionDate || sale.TransactionDate)}
                             </div>
-                            <CBadge color="warning" className="mt-1">
-                              BACKDATED SALE
-                            </CBadge>
+                            {hasBackdatedTransactionDate(sale) && (
+                              <CBadge color="warning" className="mt-1">BACKDATED SALE</CBadge>
+                            )}
+                            {!hasBackdatedTransactionDate(sale) && (
+                              <CBadge color="info" className="mt-1">MANUAL SALE</CBadge>
+                            )}
                           </>
                         ) : (
                           <span className="text-medium-emphasis">—</span>
@@ -1685,9 +1690,9 @@ const Report = () => {
             </div>
             {selectedSale && (
               <div className="d-flex align-items-center gap-2">
-                {hasBackdatedTransactionDate(selectedSale) && (
-                  <CBadge color="warning" className="px-3 py-2">
-                    BACKDATED SALE
+                {isManualSale(selectedSale) && (
+                  <CBadge color={hasBackdatedTransactionDate(selectedSale) ? 'warning' : 'info'} className="px-3 py-2">
+                    {hasBackdatedTransactionDate(selectedSale) ? 'BACKDATED SALE' : 'MANUAL SALE'}
                   </CBadge>
                 )}
                 <CBadge
@@ -1773,11 +1778,11 @@ const Report = () => {
                           ? new Date(sale.createdAt).toLocaleString('en-NG')
                           : 'Date not available'}
                       </small>
-                      {hasBackdatedTransactionDate(sale) && (
-                        <small className="d-block mt-1 fw-semibold text-warning">
+                      {isManualSale(sale) && (
+                        <small className={`d-block mt-1 fw-semibold ${hasBackdatedTransactionDate(sale) ? 'text-warning' : 'text-info'}`}>
                           Transaction Date:{' '}
-                          {formatTransactionDate(sale.transactionDate || sale.TransactionDate)} ·
-                          Backdated Sale
+                          {formatTransactionDate(sale.transactionDate || sale.TransactionDate)}
+                          {hasBackdatedTransactionDate(sale) ? ' · Backdated Sale' : ' · Manual Sale'}
                         </small>
                       )}
                     </div>

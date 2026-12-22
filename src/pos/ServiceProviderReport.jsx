@@ -326,9 +326,10 @@ const ServiceProviderReport = () => {
           date: sale.transactionDate || sale.TransactionDate || sale.createdAt,
           createdAt: sale.createdAt,
 
-          // Only approved manual backdated sales should have this value.
+          // Manual-entry metadata is supplied by the backend via manual_sales.SaleId.
           transactionDate: sale.transactionDate || sale.TransactionDate || null,
-          isBackdated: Boolean(sale.transactionDate || sale.TransactionDate),
+          isManualSale: Boolean(sale.isManualSale),
+          isBackdated: Boolean(sale.isBackdated),
           status: sale.status || 'completed',
           approvalStatus: sale.approvalStatus || 'approved',
 
@@ -476,8 +477,10 @@ const ServiceProviderReport = () => {
       'Service Mode': row.serviceType === 'home_service' ? 'Home Service' : 'In-Salon',
       Status: row.status,
       'Created At': row.createdAt ? new Date(row.createdAt).toLocaleString('en-NG') : '-',
-      'Transaction Date': row.transactionDate ? formatReportDate(row.transactionDate) : '-',
-      'Sale Entry Type': row.isBackdated ? 'Backdated Sale' : 'Regular POS Sale',
+      'Transaction Date': row.isManualSale && row.transactionDate ? formatReportDate(row.transactionDate) : '-',
+      'Sale Entry Type': row.isManualSale
+        ? (row.isBackdated ? 'Backdated Manual Sale' : 'Manual Sale')
+        : 'Regular POS Sale',
     }))
 
     const worksheet = XLSX.utils.json_to_sheet(exportData)
@@ -837,13 +840,13 @@ const ServiceProviderReport = () => {
                       </CTableDataCell>
 
                       <CTableDataCell className="text-nowrap">
-                        {row.transactionDate ? (
+                        {row.isManualSale && row.transactionDate ? (
                           <>
                             <div>{formatReportDate(row.transactionDate)}</div>
-                            {row.isBackdated && (
-                              <CBadge color="warning" className="mt-1">
-                                BACKDATED SALE
-                              </CBadge>
+                            {row.isBackdated ? (
+                              <CBadge color="warning" className="mt-1">BACKDATED SALE</CBadge>
+                            ) : (
+                              <CBadge color="info" className="mt-1">MANUAL SALE</CBadge>
                             )}
                           </>
                         ) : (
