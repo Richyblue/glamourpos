@@ -70,7 +70,7 @@ const ServiceProviderReport = () => {
 
     // Preserve date-only values without timezone shifting.
     const raw = String(value)
-    const dateOnly = raw.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/)
+    const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/)
 
     if (dateOnly) {
       const [, year, month, day] = dateOnly
@@ -258,11 +258,13 @@ const ServiceProviderReport = () => {
       serviceItems.forEach((item) => {
         const commissions = getItemCommissions(sale, item, serviceItems)
 
-        const providerId = getItemProviderId(sale, item, commissions)
-
-        if (!providerId) return
-
-        const provider = getProviderDetails(sale, item, providerId, commissions)
+        const resolvedProviderId = getItemProviderId(sale, item, commissions)
+        // Keep every approved service line visible. A missing provider link
+        // should be shown as Unassigned rather than silently dropping revenue.
+        const providerId = resolvedProviderId || 'unassigned'
+        const provider = resolvedProviderId
+          ? getProviderDetails(sale, item, resolvedProviderId, commissions)
+          : { id: 'unassigned', name: 'Unassigned', position: '-' }
 
         const returnedAmount = getReturnedAmountForItem(sale, item)
 
